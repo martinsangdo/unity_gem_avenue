@@ -6,6 +6,6 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/GemAvenue.unity
-    guid: 186ff55ad38514fc5ad0f82956603889
+    path: Assets/Scenes/EggRaid.unity
+    guid: fc6936e91e8f6459aa128f5521a006f0
   m_configObjects: {}

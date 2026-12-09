@@ -1,0 +1,14 @@
+<linker>
+  <!-- Unity invokes this entry point from native code while loading the first scene. -->
+  <assembly fullname="UnityEngine.ContentLoadModule" preserve="all" />
+  <!-- The arena creates its meshes, renderers and colliders at runtime. -->
+  <assembly fullname="UnityEngine.CoreModule">
+    <type fullname="UnityEngine.MeshRenderer" preserve="all" />
+    <type fullname="UnityEngine.MeshFilter" preserve="all" />
+  </assembly>
+  <assembly fullname="UnityEngine.PhysicsModule">
+    <type fullname="UnityEngine.BoxCollider" preserve="all" />
+    <type fullname="UnityEngine.SphereCollider" preserve="all" />
+    <type fullname="UnityEngine.CapsuleCollider" preserve="all" />
+  </assembly>
+</linker>
