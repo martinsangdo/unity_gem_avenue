@@ -2,6 +2,12 @@
 
 Work from this Unity project root. The owner is a solo developer learning game development. Explain decisions in terms of what the player will see, hear, or control. Inspect the current source and any existing edits before changing files. Treat the gameplay details below as the current baseline and update them when an approved change makes them stale.
 
+## Mobile game team
+
+For every game request, the lead reads the three role definitions in `agents/` and automatically delegates relevant work to the named specialists. The owner does not need to mention them. Use `game_designer` for player-facing decisions, `gameplay_engineer` for implementation or code investigation, and `mobile_qa` for test design and independent verification. Parallelize independent investigation and give each shared file one editor at a time. For advice-only requests keep all roles advisory. Specialists follow their assigned scope and return findings to the lead without further delegation.
+
+If the client only exposes generic subagents, pass the corresponding role file's instructions to each assigned subagent. If delegation is unavailable, apply the roles in the lead chat and disclose that limitation.
+
 ## Starting a task
 
 - For significant changes, briefly state the intended player experience, identify the components you expect to edit, and announce when source editing begins.
