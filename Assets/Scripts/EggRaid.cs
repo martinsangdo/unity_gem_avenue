@@ -719,6 +719,11 @@ public sealed partial class EggRaid : MonoBehaviour
     {
         var rect=GuiRect(target);
         GUI.DrawTexture(rect,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,fill,0,10);
+        HudButtonLabel(rect,title,detail,style);
+    }
+
+    static void HudButtonLabel(Rect rect,string title,string detail,GUIStyle style)
+    {
         style.fontSize=Mathf.RoundToInt(rect.height*.36f);
         if(detail.Length==0) HudText(rect,title,style,Color.white);
         else

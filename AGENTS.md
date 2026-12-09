@@ -24,7 +24,7 @@ In Level 1, the courier takes eggs from four guarded nests and brings them back 
 - `Assets/Scripts/EggRaid.Guide.cs` pairs objective pictures with a camera-relative direction arrow. `TrailSignal.cs` shows a raised hand or footprints using the crossing’s hazard state. Keep both cues usable with sound muted.
 - `Assets/Scripts/EggRaid.cs` handles movement, camera, egg raids, pet displays, and saved progress.
 - `Assets/Scripts/EggRaid.Tidepool.cs` handles region travel, treasure discoveries, hints, and the island minimap.
-- `Assets/Scripts/EggRaid.Expeditions.cs` handles the destination menu, expedition cargo, checkpoints, and unlocks. `MangroveTrail.cs`, `CliffTrail.cs`, and `CalderaTrail.cs` build each trail and its encounters.
+- `Assets/Scripts/EggRaid.Expeditions.cs` handles the destination menu, expedition cargo, checkpoints, and unlocks. Keep the north-up thumbnails in `Assets/Resources/DestinationMaps.png` in destination order when routes change or a level is added. `MangroveTrail.cs`, `CliffTrail.cs`, and `CalderaTrail.cs` build each trail and its encounters.
 - `Assets/Scripts/TidalIslands.cs` builds the islands, animates coastal wildlife, and handles tides and encounters.
 - `Assets/Scripts/SuneggArt.cs` builds the courier and harbor art. `Treasures.cs` builds treasure and reward animals.
 
@@ -39,8 +39,8 @@ Apply this standard when building a new region or revising an existing one. Befo
 | Harbor | Grass gives way to dunes and a beach. Worn paths lead through the orchard to the guarded nests. |
 | Tidal Islands | Sand, exposed rock and tidal flats show where the sea retreats. Shore animals occupy different parts of the beach. |
 | Lantern Mangroves | Prop roots hold muddy banks above three creeks. The turtle and crocodile crossings are recognizable from the approach. |
-| Windward Cliffs | Layered rock reveals the height of the switchbacks. Wind-shaped pines, rams and a soaring condor identify the alpine habitat. |
-| Ember Caldera | Basalt and ash frame the vent fields. Sparse vegetation signals cooler ground and the tortoise's silhouette makes its stomp readable. |
+| Windward Cliffs | Follow the lower wind crossing up to the waterfall overlook and along the high ridge. Use the cliff strata, rock spires and wind-shaped pines to make each bend recognizable in both directions. |
+| Ember Caldera | An ash trail links the first vents to the lava-tube bend and crater rim. Show the cooler walking surface against the broken basalt and keep the stomp gap and steam signals visible on approach. |
 
 - Shape the foreground, playable surface and distant skyline. Let paths follow the terrain. Match visible banks, slopes and ledges to movement and collision heights. Ground feet, trunks and rocks at their contact points.
 - Group native-looking trees, understory, stones and animals where water, exposure and shelter explain them. Vary size, spacing and silhouette. Give wildlife a recognizable pose or behavior such as foraging, perching or patrolling.

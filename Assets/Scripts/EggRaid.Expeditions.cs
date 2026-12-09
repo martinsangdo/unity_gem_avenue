@@ -7,6 +7,7 @@ public sealed partial class EggRaid
     readonly int[] deliveries=new int[3];
     int expeditionLevel;
     bool routeMenu, holdingParcel;
+    Texture2D destinationMaps;
     ExpeditionMap trail;
     ExpeditionPursuer pursuer;
     Transform trailRoot, parcel;
@@ -67,13 +68,29 @@ public sealed partial class EggRaid
     {
         GUI.DrawTexture(GuiRect(ManagerRect),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.07f,.14f,.18f,.98f),0,10);
         HudText(GuiRect(RouteRow(0)),"Choose a ferry destination",style,Color.white);
-        for(int level=1;level<=5;level++)
+        var labels=new GUIStyle(style){alignment=TextAnchor.MiddleLeft};
+        for(int level=1;level<=RegionNames.Length;level++)
         {
             bool open=level<=LastOpenLevel;
             string detail=level==CurrentLevel ? "You are here" : open ? "Sail here" :
                 level==3 ? "Discover all four tidal animals" : "Complete Level "+(level-1);
-            HudButton(RouteRow(level),level+"  "+RegionNames[level-1],detail,style,
-                open && level!=CurrentLevel ? new Color(.09f,.39f,.33f) : new Color(.21f,.26f,.28f));
+            Rect row=GuiRect(RouteRow(level));
+            Color fill=open && level!=CurrentLevel ? new Color(.09f,.39f,.33f) : new Color(.21f,.26f,.28f);
+            GUI.DrawTexture(row,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,fill,0,10);
+            float inset=row.height*.10f;
+            Rect content=row;
+            content.xMin+=inset;
+            if(destinationMaps)
+            {
+                int count=RegionNames.Length;
+                float aspect=destinationMaps.width/(float)(count*destinationMaps.height);
+                float height=row.height-2*inset;
+                var thumbnail=new Rect(content.x,row.y+inset,height*aspect,height);
+                GUI.DrawTextureWithTexCoords(thumbnail,destinationMaps,new Rect((level-1f)/count,0,1f/count,1));
+                content.xMin=thumbnail.xMax+2*inset;
+            }
+            content.xMax-=inset;
+            HudButtonLabel(content,level+"  "+RegionNames[level-1],detail,labels);
         }
         HudButton(RouteRow(6),"Close","",style,new Color(.16f,.28f,.32f));
     }

@@ -7,15 +7,15 @@ internal sealed class CalderaTrail : ExpeditionMap
 {
     static readonly Color Ash=Ink("937A86"), Cool=Ink("A2C7BF"),
         Ember=Ink("FFAC54"), Gold=Ink("FFE6A0"), Dark=Ink("3C3348");
-    static readonly Vector3[] Nests={V(3,0,0),V(19,0,-1),V(35,0,-1)};
-    static readonly Vector3[] Incubators={V(15,0,0),V(31,0,0),V(48,0,0)};
-    static readonly float[] WaitingStones={5f,12.8f,19.5f,30.3f,35.4f,47.2f};
-    const float HalfWidth=3.9f, GapDegrees=32, GapHeading=195;
+    static readonly Vector3[] Nests={V(3,0,0),V(19,0,-1),V(63,0,-1)};
+    static readonly Vector3[] Incubators={V(15,0,0),V(58,0,0),V(106,3,-6)};
+    static readonly float[] WaitingStones={5f,12.8f,19.5f,30.3f,63.4f,75.2f};
+    const float GapDegrees=32, GapHeading=195;
     const float WavePeriod=7.4f, StompTime=2.4f, WaveSpeed=3.6f, WaveLimit=9;
     readonly Transform[] chicks=new Transform[3], steam=new Transform[2],
         cracks=new Transform[2], salamanders=new Transform[2];
     readonly Transform shell, foot, wave, forecast, sunbird;
-    readonly Vector3[] ventCenters={V(9,0,0),V(44,0,0)};
+    readonly Vector3[] ventCenters={V(9,0,0),V(72,0,0)};
     readonly TrailSignal[] ventSigns=new TrailSignal[2];
     readonly TrailSignal gapSign;
     Vector3 waveCenter;
@@ -28,12 +28,12 @@ internal sealed class CalderaTrail : ExpeditionMap
         CalderaLandscape.Build(material,root,terrain);
         for(int i=0;i<3;i++)
         {
-            float x=Incubators[i].x;
-            terrain.Disc(V(x,.07f,0),V(1.5f,.07f,1.5f),Cool);
+            var nest=Incubators[i];
+            terrain.Disc(nest+V(0,.07f,0),V(1.5f,.07f,1.5f),Cool);
             for(int k=0;k<8;k++)
             {
                 float angle=k*Mathf.PI/4;
-                terrain.Oval(V(x+1.05f*Mathf.Cos(angle),.24f,1.05f*Mathf.Sin(angle)),V(.3f,.18f,.27f),Gold,0,8);
+                terrain.Oval(nest+V(1.05f*Mathf.Cos(angle),.24f,1.05f*Mathf.Sin(angle)),V(.3f,.18f,.27f),Gold,0,8);
             }
             var hatch=Bird(false);
             for(int k=0;k<3;k++)
@@ -208,6 +208,10 @@ internal sealed class CalderaTrail : ExpeditionMap
     public override bool IsChaseSheltered(Vector3 position,int stage)
     {
         if(OnWaitingStone(position)) return true;
+        // The rock walls at each bend shelter the courier from a diving drake.
+        if(position.x>=30 && position.x<=35 || position.x>=40 && position.x<=51 ||
+           position.x>=55 && position.x<=59 || position.x>=75 && position.x<=81 ||
+           position.x>=86 && position.x<=98 || position.x>=102) return true;
         if(stage!=1 && Mathf.Abs(position.x-ventCenters[stage==0?0:1].x)<=2) return true;
         if(stage==0) return false;
         Vector3 gap=waveCenter+Radial(GapHeading)*6;
@@ -216,10 +220,39 @@ internal sealed class CalderaTrail : ExpeditionMap
 
     public override Vector3 Pickup(int stage)=>Nests[Mathf.Clamp(stage,0,2)];
     public override Vector3 Goal(int stage)=>Incubators[Mathf.Clamp(stage,0,2)];
+    public static Vector3 Waypoint(Vector3 from,Vector3 target)
+    {
+        // Look a short distance around each bend in either direction. In the broad
+        // encounter courts, aim directly at the egg or the approach to the next rise.
+        bool east=target.x>from.x;
+        float x=Mathf.MoveTowards(from.x,target.x,2.5f);
+        if(x==target.x) return target;
+        if(x<30 && from.x<30)
+            return target.x<30?target:V(30,0,0);
+        if(x>56 && x<76 && from.x>=56 && from.x<=76)
+            return target.x>=56 && target.x<=76?target:V(east?76:56,0,0);
+        return CalderaLandscape.TrailAt(x);
+    }
+
     public override Vector3 Move(Vector3 from,Vector3 delta)
     {
-        Vector3 next=from+delta;
-        return V(Mathf.Clamp(next.x,-3,51),0,Mathf.Clamp(next.z,-HalfWidth,HalfWidth));
+        int steps=Mathf.Max(1,Mathf.CeilToInt(delta.magnitude/.3f));
+        Vector3 stride=delta/steps;
+        for(int i=0;i<steps;i++)
+        {
+            float x=Mathf.Clamp(from.x+stride.x,CalderaLandscape.West,CalderaLandscape.East);
+            float z=from.z+stride.z;
+            float center=CalderaLandscape.TrailAt(x).z;
+            if(Mathf.Abs(z-center)<=CalderaLandscape.HalfWidth) from=V(x,0,z);
+            else
+            {
+                if(Mathf.Abs(from.z-center)<=CalderaLandscape.HalfWidth) from.x=x;
+                center=CalderaLandscape.TrailAt(from.x).z;
+                from.z=Mathf.Clamp(z,center-CalderaLandscape.HalfWidth,center+CalderaLandscape.HalfWidth);
+            }
+        }
+        from.y=CalderaLandscape.Height(from.x,from.z);
+        return from;
     }
 
     public override void ShowProgress(int count)
@@ -234,7 +267,7 @@ internal sealed class CalderaTrail : ExpeditionMap
         {
             elapsed=0;
             currentStage=stage;
-            waveCenter=V(stage<2?25f:40.5f,0,4.75f);
+            waveCenter=V(stage<2?25f:68.5f,0,4.75f);
             shell.localPosition=waveCenter;
             // Anchor the footsteps inside the actual angular opening on the walkable trail.
             gapSign.transform.localPosition=waveCenter+Radial(GapHeading)*6+Vector3.up*1.2f;
@@ -245,8 +278,8 @@ internal sealed class CalderaTrail : ExpeditionMap
         if(sunbird.gameObject.activeSelf)
         {
             float t=elapsed*.27f;
-            sunbird.localPosition=V(25+22*Mathf.Cos(t),3.2f+.5f*Mathf.Sin(2*t),1.4f*Mathf.Sin(t));
-            sunbird.localRotation=Quaternion.LookRotation(V(-22*Mathf.Sin(t),0,1.4f*Mathf.Cos(t)));
+            sunbird.localPosition=V(96+9*Mathf.Cos(t),9+.5f*Mathf.Sin(2*t),-9+5*Mathf.Sin(t));
+            sunbird.localRotation=Quaternion.LookRotation(V(-9*Mathf.Sin(t),0,5*Mathf.Cos(t)));
         }
 
         bool hit=false;

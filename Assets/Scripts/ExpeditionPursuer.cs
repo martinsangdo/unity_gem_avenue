@@ -6,7 +6,8 @@ internal sealed class ExpeditionPursuer
     const float CaptureRadius=.62f;
     readonly int level;
     readonly Transform[] wings=new Transform[2];
-    readonly float speed, pickupGrace, exitGrace, spawnGap, shelterGap;
+    const float ExitGrace=1.8f;
+    readonly float speed, pickupGrace, spawnGap, shelterGap;
     float grace, clock, orbitAngle;
     bool wasSheltered, leavingShelter;
     Vector3 lastCourierPosition;
@@ -18,11 +19,10 @@ internal sealed class ExpeditionPursuer
         this.level=level;
         bool heron=level==3, drake=level==5;
         // Give beginners room to turn on the creek banks and escape at half stick.
-        speed=heron?2.25f:drake?4.4f:2.45f;
+        speed=heron?2.25f:drake?2.55f:2.45f;
         pickupGrace=heron?2.3f:1.25f;
-        exitGrace=drake?1f:1.8f;
         spawnGap=heron?7f:4f;
-        shelterGap=heron?7f:drake?3.8f:6f;
+        shelterGap=heron?7f:6f;
         Color body=Ink(heron?"A5C8C4":drake?"B64C36":"865737");
         Color edge=Ink(heron?"355F69":drake?"603849":"493848");
         Color accent=Ink(heron?"F6C778":drake?"FFC065":"F1E0A8");
@@ -124,12 +124,12 @@ internal sealed class ExpeditionPursuer
             Actor.position=location;
             Actor.rotation=Quaternion.LookRotation(V(-radial.z,0,radial.x));
             wasSheltered=true;
-            grace=exitGrace;
+            grace=ExitGrace;
             Pose(true);
             return false;
         }
 
-        if(wasSheltered) leavingShelter=level!=5;
+        if(wasSheltered) leavingShelter=true;
         wasSheltered=false;
         float held=Mathf.Min(dt,grace);
         grace-=held;

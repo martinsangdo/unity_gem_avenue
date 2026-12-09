@@ -12,6 +12,7 @@ public sealed partial class EggRaid
     void InitializeGuide()
     {
         guideAtlas=Resources.Load<Texture2D>("GuidePictures");
+        destinationMaps=Resources.Load<Texture2D>("DestinationMaps");
         var marks=new DioramaMesh();
         for(float z=.5f;z<CoralReach;z+=1f)
         {
@@ -104,31 +105,12 @@ public sealed partial class EggRaid
         Shape(.415f,.66f,.17f,.17f,Color.white,.085f);
     }
 
-    // Follow the switchback in either direction, including the ramps after a gust.
-    static Vector3 CliffWaypoint(Vector3 p,Vector3 target)
-    {
-        if(p.y<-.05f)
-        {
-            bool upper=p.z>3;
-            float ramp=upper?12.5f:4.5f, saddle=upper?11.5f:0;
-            return new Vector3(ramp,0,Mathf.Abs(p.x-ramp)>.48f?saddle-4:saddle);
-        }
-        int Section(Vector3 v)=>v.x<6 && v.z>=9 ? 4 : v.z>=9 && v.x<12 ? 3 :
-            v.x>=12 ? 2 : v.x>=5 ? 1 : 0;
-        int section=Section(p), end=Section(target);
-        if(section==end) return target;
-        if(section==0 || section==2 && end<2)
-            return new Vector3(Mathf.Abs(p.z)>.9f?p.x:section==0?8:9,0,0);
-        if(section==4 || section==2 && end>2)
-            return new Vector3(Mathf.Abs(p.z-11.5f)>.9f?p.x:8,0,11.5f);
-        return new Vector3(end>section ? section==1?14:3 : section==1?3:14,0,section==1?0:11.5f);
-    }
-
     // Aim at a crossing entrance before pointing across the channel.
     Vector3 GuideBearingTarget(Vector3 target)
     {
         var p=runner.position;
-        if(expeditionLevel==4) return CliffWaypoint(p,target);
+        if(expeditionLevel==4) return CliffTrail.Waypoint(p,target);
+        if(expeditionLevel==5) return CalderaTrail.Waypoint(p,target);
         if(expeditionLevel==3) return MangroveTrail.Waypoint(p,target);
         if(!atSea) return target;
         foreach(float channel in TidalChannels)

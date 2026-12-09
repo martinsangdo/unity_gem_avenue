@@ -8,15 +8,22 @@ internal sealed class CliffTrail : ExpeditionMap
     static readonly Color Shale=Ink("697789"), Ochre=Ink("C29766"), Moss=Ink("A4B678"),
         Straw=Ink("E7C67F"), Cream=Ink("F6E7CB"), Dark=Ink("4E424B"), Rust=Ink("C86846");
     static readonly Rect[] Terraces={
-        new Rect(-3,-3,8,6), new Rect(4,-1.5f,9,3), new Rect(12,-3,8,17),
-        new Rect(5,10,8,3), new Rect(1,9,5,14)
+        new Rect(-3,-3,8,6), new Rect(4,-1.5f,9,3), new Rect(12,-3,8,8),
+        new Rect(19,-1.8f,9,4), new Rect(24,-2.8f,5,6),
+        new Rect(13,4,6,21), new Rect(12,20,9,6), new Rect(20,21.5f,9,4),
+        new Rect(25,19.5f,5,8), new Rect(5,21.5f,8,3), new Rect(1,20.5f,5,35)
     };
-    static readonly Vector3[] Eggs={V(17,0,0), V(17,0,12), V(3,0,21)};
+    internal const float UpperPass=23f;
+    // Positions are authored on a straight ridge strip and bent together with its mesh.
+    internal static float Bend(float z)=>-9*Mathf.InverseLerp(33,40,z)+5*Mathf.InverseLerp(44,50,z);
+    internal static float Rise(float z)=>3.6f*Mathf.InverseLerp(4,13,z)+4.5f*Mathf.InverseLerp(32,51,z);
+    internal static Vector3 Stand(float x,float z)=>V(x+Bend(z),Rise(z),z);
+    static readonly Vector3[] Eggs={Stand(26,0),Stand(27,23),Stand(3,53)};
     static readonly Vector3 Nest=V(1.5f,0,1.6f);
     readonly Transform[] grasses=new Transform[8], chicks=new Transform[3], rams=new Transform[2],
         ramTracks=new Transform[2], pikas=new Transform[2];
     readonly Transform glider, basket;
-    static readonly Vector3[] RamOrigins={V(13,0,6), V(1.4f,0,16)};
+    static readonly Vector3[] RamOrigins={Stand(13,15), Stand(1.4f,29)};
     static readonly float[] RamDistances={6,4};
     const float Cycle=7.8f, WindWarning=2f, GustStart=3.6f, GustEnd=4.9f;
     readonly TrailSignal[] windSigns=new TrailSignal[2], ramSigns=new TrailSignal[2];
@@ -29,10 +36,11 @@ internal sealed class CliffTrail : ExpeditionMap
         WindwardLandscape.Build(land,Terraces);
         land.Finish("Windward alpine strata",Resources.Load<Material>("BiomeGround"),root);
         land=new DioramaMesh();
+        WindwardLandscape.Landmarks(land);
         for(int i=0;i<2;i++)
         {
-            float z=i==0?0:11.5f;
-            windSigns[i]=TrailSignal.Create("Wind crossing sign",material,root,V(8.7f,0,z-1.55f));
+            float z=i==0?0:UpperPass;
+            windSigns[i]=TrailSignal.Create("Wind crossing sign",material,root,Stand(8.7f,z-1.55f));
             windSigns[i].Show(true);
             for(int j=0;j<4;j++)
             {
@@ -42,7 +50,7 @@ internal sealed class CliffTrail : ExpeditionMap
                 tuft.Beam(V(0,0,0),V(0,1.4f,0),.055f,Dark);
                 tuft.Block(V(0,1.25f,-.24f),V(.07f,.31f,.48f),Rust);
                 var grass=tuft.Finish("Wind grass and pennant",material,root);
-                grass.localPosition=V(5.5f+j*2,0,z+1.3f);
+                grass.localPosition=Stand(5.5f+j*2,z+1.3f);
                 grasses[i*4+j]=grass;
             }
         }
@@ -63,7 +71,7 @@ internal sealed class CliffTrail : ExpeditionMap
         land.Oval(scope+V(.8f,2.45f,0),V(.24f,.3f,.31f),Ink("80BBC8"));
         land.Disc(Nest+V(0,.09f,0),V(1.2f,.14f,.94f),Straw,12);
         // Shelter stones sit outside the walkable lane, framing safe waiting points.
-        foreach(var rock in new[]{V(4.5f,0,2.7f),V(13,0,-2.7f),V(4,0,9.2f),V(1.1f,0,13)})
+        foreach(var rock in new[]{V(4.5f,0,2.7f),V(13,0,-2.7f),Stand(4,21.1f),Stand(1.1f,26)})
             land.Oval(rock+Vector3.up*.61f,V(.73f,1.04f,.57f),Shale,-12,7);
         land.Finish("Windward switchbacks and observatory",material,root);
 
@@ -173,14 +181,55 @@ internal sealed class CliffTrail : ExpeditionMap
     public override bool IsChaseSheltered(Vector3 position,int stage)
     {
         // Wind can put the courier on the lower shelf. Give them room to climb back.
-        if(position.y<-.05f || position.x>=3 && position.x<=14 &&
-            (Mathf.Abs(position.z)<=2.4f || Mathf.Abs(position.z-11.5f)<=2.4f)) return true;
+        if(position.y<Rise(position.z)-.05f || position.x>=3 && position.x<=14 &&
+            (Mathf.Abs(position.z)<=2.4f || Mathf.Abs(position.z-UpperPass)<=2.4f)) return true;
         for(int i=0;i<stage && i<RamOrigins.Length;i++)
         {
             var offset=position-RamOrigins[i];
             if(offset.x>=-1.5f && offset.x<=RamDistances[i]+1.5f && Mathf.Abs(offset.z)<=2) return true;
         }
         return false;
+    }
+
+    // Ordered branches from the observatory. Match the nearest trail segment, then
+    // point toward the next junction in either direction, including around ridge bends.
+    static readonly Vector3[] Junctions={Stand(0,0),Stand(16,0),Eggs[0],Stand(16,UpperPass),
+        Eggs[1],Stand(3,UpperPass),Stand(3,33),Stand(3,40),Stand(3,44),Stand(3,50),Eggs[2]};
+    static readonly int[] Parents={-1,0,1,1,3,3,5,6,7,8,9};
+    static int NearestSegment(Vector3 p)
+    {
+        float nearest=float.PositiveInfinity;
+        int segment=1;
+        for(int i=1;i<Junctions.Length;i++)
+        {
+            Vector3 start=Junctions[Parents[i]], span=Junctions[i]-start, offset=p-start;
+            span.y=offset.y=0;
+            float u=Mathf.Clamp01(Vector3.Dot(offset,span)/span.sqrMagnitude);
+            float d=(offset-u*span).sqrMagnitude;
+            if(d<nearest) { nearest=d; segment=i; }
+        }
+        return segment;
+    }
+
+    public static Vector3 Waypoint(Vector3 p,Vector3 target)
+    {
+        if(p.y<Rise(p.z)-.05f)
+        {
+            float ramp=p.z>8?12.5f:4.5f, saddle=p.z>8?UpperPass:0;
+            return Stand(ramp,Mathf.Abs(p.x-ramp)>.48f?saddle-4:saddle);
+        }
+        int from=NearestSegment(p), to=NearestSegment(target);
+        if(from==to) return target;
+        int next=to;
+        while(Parents[next]>0 && Parents[next]!=from) next=Parents[next];
+        int corner=Parents[next]==from?from:Parents[from];
+        Vector3 delta=Junctions[corner]-p; delta.y=0;
+        if(delta.sqrMagnitude>.16f) return Junctions[corner];
+        // At a shared endpoint pick the next segment explicitly, so ties never stall the arrow.
+        int branch=to;
+        while(Parents[branch]>=0 && Parents[branch]!=corner) branch=Parents[branch];
+        if(Parents[branch]==corner) return branch==to?target:Junctions[branch];
+        return Parents[corner]>=0?Junctions[Parents[corner]]:target;
     }
 
     public override Vector3 Pickup(int stage)=>Eggs[Mathf.Clamp(stage,0,2)];
@@ -202,10 +251,11 @@ internal sealed class CliffTrail : ExpeditionMap
     static bool In(Rect rect,Vector3 p)=>rect.Contains(new Vector2(p.x,p.z));
     static bool Walkable(Vector3 p)
     {
+        p.x-=Bend(p.z);
         foreach(Rect terrace in Terraces) if(In(terrace,p)) return true;
         for(int i=0;i<2;i++)
         {
-            float z=i==0?0:11.5f, rampX=i==0?4.5f:12.5f;
+            float z=i==0?0:UpperPass, rampX=i==0?4.5f:12.5f;
             if(In(new Rect(4,z-5,9,2),p) || In(new Rect(rampX-.75f,z-3.4f,1.5f,2.3f),p)) return true;
         }
         return false;
@@ -213,9 +263,10 @@ internal sealed class CliffTrail : ExpeditionMap
 
     static float GroundHeight(Vector3 p)
     {
-        foreach(Rect terrace in Terraces) if(In(terrace,p)) return 0;
-        float z=p.z>3?11.5f:0;
-        return -.65f*(1-Mathf.InverseLerp(z-3.4f,z-1.5f,p.z));
+        p.x-=Bend(p.z);
+        foreach(Rect terrace in Terraces) if(In(terrace,p)) return Rise(p.z);
+        float z=p.z>8?UpperPass:0;
+        return Rise(p.z)-.65f*(1-Mathf.InverseLerp(z-3.4f,z-1.5f,p.z));
     }
 
     public override Vector3 Move(Vector3 from,Vector3 delta)
@@ -246,11 +297,12 @@ internal sealed class CliffTrail : ExpeditionMap
             if(slideTime<=.001f) slideTime=0;
             else slideTime=Mathf.Max(.001f,slideTime-dt);
         }
-        if(slideTime==0 && gust && pos.x>5.5f && pos.x<12 && (Mathf.Abs(pos.z)<1.5f || Mathf.Abs(pos.z-11.5f)<1.5f))
+        if(slideTime==0 && gust && pos.x>5.5f && pos.x<12 && (Mathf.Abs(pos.z)<1.5f || Mathf.Abs(pos.z-UpperPass)<1.5f))
         {
             slideTime=.48f;
             slideStart=pos;
-            slideEnd=V(pos.x,-.65f,pos.z>5?7.5f:-4);
+            float shelfZ=pos.z>8?UpperPass-4:-4;
+            slideEnd=V(pos.x,Rise(shelfZ)-.65f,shelfZ);
         }
         float bend=gust?64:phase>=WindWarning && phase<GustStart?Mathf.Lerp(6,48,(phase-WindWarning)/(GustStart-WindWarning)):6;
         for(int i=0;i<grasses.Length;i++) grasses[i].localRotation=Quaternion.Euler(-bend,0,0);
@@ -262,7 +314,7 @@ internal sealed class CliffTrail : ExpeditionMap
         for(int i=0;i<pikas.Length;i++)
         {
             float peek=Mathf.Clamp01((Mathf.Sin(elapsed*1.2f+i*2)+.4f)*2);
-            pikas[i].localPosition=(i==0?V(4.3f,.02f,2.3f):V(3.4f,.02f,13))+V(.4f*peek,-.43f*(1-peek),0);
+            pikas[i].localPosition=(i==0?V(4.3f,.02f,2.3f):Stand(3.4f,26)+Vector3.up*.02f)+V(.4f*peek,-.43f*(1-peek),0);
         }
         bool hit=false;
         for(int i=0;i<rams.Length;i++)

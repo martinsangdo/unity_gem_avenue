@@ -101,6 +101,9 @@ public static class RaidSmokeTest
             var home=runner.position;
             var nest=GameObject.Find("Nest").transform.position;
             if(!Resources.Load<Texture2D>("GuidePictures")) throw new Exception("Missing picture guide atlas");
+            var maps=Resources.Load<Texture2D>("DestinationMaps");
+            if(!maps || maps.format==TextureFormat.Alpha8 || maps.width%5!=0)
+                throw new Exception("Destination popup requires a color atlas with five equal map cells");
             ExpectGuide("Egg",nest);
             runner.position=nest - Vector3.right*1.9f;
             Tick(.02f);
@@ -468,6 +471,34 @@ public static class RaidSmokeTest
                 var bearing=typeof(EggRaid).GetMethod("GuideBearingTarget",flags);
                 bool sawFordWarning=false, sawFordOpen=false;
                 Vector3 TrailMove(Vector3 from,Vector3 delta)=>(Vector3)move.Invoke(trail,new object[]{from,delta});
+                if(level>=4)
+                {
+                    // Check the actual HUD bearing against the movement surface independently of hazard timing.
+                    Vector3 arrival=runner.position;
+                    float FollowGuide(Vector3 target)
+                    {
+                        float distance=0;
+                        for(int frame=0;frame<3000;frame++)
+                        {
+                            Vector3 before=runner.position;
+                            if(Vector3.Distance(before,target)<=1.25f) return distance;
+                            Vector3 aim=(Vector3)bearing.Invoke(raid,new object[]{target})-before;
+                            aim.y=0;
+                            runner.position=TrailMove(before,Vector3.ClampMagnitude(aim,.108f));
+                            distance+=Vector3.Distance(before,runner.position);
+                            if((runner.position-before).sqrMagnitude<.0000001f) break;
+                        }
+                        throw new Exception($"Level {level} guide stalled at {runner.position} toward {target}");
+                    }
+                    for(int trip=0;trip<3;trip++)
+                    {
+                        float outbound=FollowGuide(Site("Pickup",trip));
+                        float delivery=FollowGuide(Site("Goal",trip));
+                        Debug.Log($"Level {level} trip {trip+1}: guided approach {outbound:F1} units, delivery {delivery:F1} units");
+                    }
+                    FollowGuide(arrival);
+                    runner.position=arrival;
+                }
                 void WalkMangrove(Vector3 target,Func<bool> arrived,bool forceCapture=false,float stick=1f,int returnStage=0)
                 {
                     const float dt=.04f;
@@ -667,7 +698,8 @@ public static class RaidSmokeTest
                     }
                     if(level==5 && stage==2)
                     {
-                        runner.position=new Vector3(44,0,0);
+                        runner.position=GameObject.Find("Steam crossing sign").transform.position;
+                        runner.position=new Vector3(runner.position.x,0,0);
                         for(int frame=0;frame<350 && (bool)hasParcel.GetValue(raid);frame++) TrailTick(.02f);
                         if((bool)hasParcel.GetValue(raid) || runner.position!=Site("Goal",1) ||
                             ((int[])bank.GetValue(raid))[2]!=2) throw new Exception("Capture lost the caldera checkpoint");
@@ -696,7 +728,8 @@ public static class RaidSmokeTest
                         if(level==4)
                             ExpeditionHalfSpeedCliffs.Walk(stage,()=>runner.position,MoveDelta,TrailTick,Carrying,Site("Goal",stage));
                         else
-                            ExpeditionHalfSpeedCaldera.Walk(stage,()=>runner.position,MoveDelta,TrailTick,Carrying,Site("Goal",stage));
+                            ExpeditionHalfSpeedCaldera.Walk(stage,()=>runner.position,MoveDelta,TrailTick,Carrying,Site("Goal",stage),
+                                target=>(Vector3)bearing.Invoke(raid,new object[]{target}));
                     }
                     else
                     {
