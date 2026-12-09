@@ -67,14 +67,19 @@ internal static class SuneggArt
             }
         }
 
-        public void Animate(float distance, float effort)
+        public void Hold(Transform item)
+        {
+            item.SetPositionAndRotation(body.TransformPoint(V(0,1.16f,.56f)),body.rotation);
+        }
+
+        public void Animate(float distance, float effort, bool carrying)
         {
             stride = Mathf.Repeat(stride + distance*2.65f, 2*Mathf.PI);
             float swing = Mathf.Sin(stride)*effort;
             for (int i=0; i<2; i++)
             {
                 float side = i==0 ? -1 : 1;
-                arms[i].localRotation = Quaternion.Euler(side*38*swing,0,side*3);
+                arms[i].localRotation = carrying ? Quaternion.Euler(-70,-side*18,0) : Quaternion.Euler(side*38*swing,0,side*3);
                 legs[i].localRotation = Quaternion.Euler(-side*34*swing,0,0);
             }
             body.localPosition = Vector3.up*(.12f + Mathf.Abs(swing)*.065f);

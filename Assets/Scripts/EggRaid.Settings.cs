@@ -1,0 +1,165 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public sealed partial class EggRaid
+{
+    enum Cue { Pickup, Lost, Success }
+    readonly AudioClip[] cues=new AudioClip[3];
+    AudioSource effects;
+    bool soundOn, showMinimap, settingsOpen, confirmingReset;
+    float timeScaleBeforeSettings;
+
+    Rect SettingsRect
+    {
+        get
+        {
+            Rect safe=Screen.safeArea;
+            float h=ShopRect.height;
+            return new Rect(safe.xMin+12,safe.yMax-h*2.65f-8,h*2.3f,h);
+        }
+    }
+
+    void InitializeSettings()
+    {
+        soundOn=PlayerPrefs.GetInt(saveKey+".Sound",1)!=0;
+        showMinimap=PlayerPrefs.GetInt(saveKey+".Minimap",1)!=0;
+        view.gameObject.AddComponent<AudioListener>();
+        effects=gameObject.AddComponent<AudioSource>();
+        effects.playOnAwake=false;
+        effects.spatialBlend=0;
+        effects.mute=!soundOn;
+        foreach(Cue cue in System.Enum.GetValues(typeof(Cue)))
+            cues[(int)cue]=Resources.Load<AudioClip>("Sounds/"+cue);
+    }
+
+    void PlayCue(Cue cue)
+    {
+        if(soundOn && effects && cues[(int)cue]) effects.PlayOneShot(cues[(int)cue]);
+    }
+
+    void SetSettingsOpen(bool open)
+    {
+        if(open==settingsOpen) return;
+        settingsOpen=open;
+        confirmingReset=false;
+        if(open)
+        {
+            timeScaleBeforeSettings=Time.timeScale;
+            Time.timeScale=0;
+        }
+        else Time.timeScale=timeScaleBeforeSettings;
+        FinishZoom();
+        moveFinger=lookFinger=secondLookFinger=-1;
+        mouseMove=mouseLook=false;
+        drag=Vector2.zero;
+    }
+
+    void ReleaseSettings()
+    {
+        if(settingsOpen) Time.timeScale=timeScaleBeforeSettings;
+    }
+
+    Rect SettingsRow(int row)
+    {
+        Rect panel=ManagerRect;
+        float height=panel.height/6;
+        return new Rect(panel.x+height*.3f,panel.yMax-(row+1)*height,
+            panel.width-height*.6f,height*.86f);
+    }
+
+    ShopAction SettingsActionAt(Vector2 point)
+    {
+        if(confirmingReset)
+        {
+            if(SettingsRow(3).Contains(point)) return ShopAction.CancelReset;
+            if(SettingsRow(4).Contains(point)) return ShopAction.ConfirmReset;
+        }
+        else
+        {
+            if(SettingsRow(1).Contains(point)) return ShopAction.Sound;
+            if(SettingsRow(2).Contains(point)) return ShopAction.Minimap;
+            if(SettingsRow(3).Contains(point)) return ShopAction.Reset;
+            if(SettingsRow(4).Contains(point)) return ShopAction.Settings;
+        }
+        return ShopAction.None;
+    }
+
+    void ApplySetting(ShopAction action)
+    {
+        switch(action)
+        {
+            case ShopAction.Settings:
+                SetSettingsOpen(!settingsOpen);
+                break;
+            case ShopAction.Sound:
+                soundOn=!soundOn;
+                effects.Stop();
+                effects.mute=!soundOn;
+                PlayerPrefs.SetInt(saveKey+".Sound",soundOn?1:0);
+                PlayerPrefs.Save();
+                PlayCue(Cue.Pickup);
+                break;
+            case ShopAction.Minimap:
+                showMinimap=!showMinimap;
+                PlayerPrefs.SetInt(saveKey+".Minimap",showMinimap?1:0);
+                PlayerPrefs.Save();
+                break;
+            case ShopAction.Reset:
+                confirmingReset=true;
+                break;
+            case ShopAction.CancelReset:
+                confirmingReset=false;
+                break;
+            case ShopAction.ConfirmReset:
+                if(!confirmingReset) return;
+                SetSettingsOpen(false);
+                ready=false; // Prevent lifecycle callbacks from rewriting the deleted save.
+                PlayerPrefs.DeleteKey(saveKey);
+                PlayerPrefs.Save();
+                SceneManager.LoadScene(gameObject.scene.buildIndex);
+                break;
+        }
+    }
+
+    bool HandleBack()
+    {
+        if(confirmingReset) { confirmingReset=false; return true; }
+        if(settingsOpen) { SetSettingsOpen(false); return true; }
+        if(editingDisplay) { editingDisplay=false; return true; }
+#if UNITY_ANDROID && !UNITY_EDITOR
+        if(ready) SaveProgress();
+        Application.Quit();
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    void DrawSettings(GUIStyle style)
+    {
+        GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture,
+            ScaleMode.StretchToFill,true,0,new Color(.04f,.09f,.12f,.66f),0,0);
+        GUI.DrawTexture(GuiRect(ManagerRect),Texture2D.whiteTexture,
+            ScaleMode.StretchToFill,true,0,new Color(.09f,.16f,.2f,.98f),0,10);
+        var button=new Color(.12f,.31f,.37f);
+        var danger=new Color(.56f,.19f,.16f);
+        HudText(GuiRect(SettingsRow(0)),confirmingReset?"Reset game?":"Settings",style,Color.white);
+        if(confirmingReset)
+        {
+            Rect message=SettingsRow(2);
+            message.height+=SettingsRow(1).y-message.y;
+            style.wordWrap=true;
+            style.fontSize=Mathf.RoundToInt(SettingsRow(1).height*.33f);
+            HudText(GuiRect(message),"Your pets, coins, upgrades and island progress will be erased.",style,Color.white);
+            HudButton(SettingsRow(3),"Cancel","",style,button);
+            HudButton(SettingsRow(4),"Erase progress","",style,danger);
+        }
+        else
+        {
+            HudButton(SettingsRow(1),"Sound  "+(soundOn?"On":"Off"),"",style,button);
+            HudButton(SettingsRow(2),"Minimap  "+(showMinimap?"Shown":"Hidden"),"",style,button);
+            HudButton(SettingsRow(3),"Reset game","",style,danger);
+            HudButton(SettingsRow(4),"Done","",style,button);
+        }
+    }
+}

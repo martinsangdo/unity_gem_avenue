@@ -188,21 +188,28 @@ internal sealed class TidalIslands
             var creature=new DioramaMesh();
             if(bird)
             {
-                creature.Block(Vector3.zero,V(.48f,.32f,.65f),White);
-                creature.Block(V(0,.11f,.39f),V(.22f,.1f,.28f),Sand);
-                for(int s=-1;s<=1;s+=2) creature.Block(V(s*.49f,.08f,0),V(.68f,.1f,.29f),White,Quaternion.Euler(0,0,s*12));
+                creature.Oval(Vector3.zero,V(.23f,.20f,.44f),White);
+                creature.Oval(V(0,.16f,.34f),V(.15f,.15f,.17f),White);
+                creature.Oval(V(0,.13f,.54f),V(.064f,.06f,.14f),Ink("DDA745"));
+                creature.Oval(V(0,.05f,-.44f),V(.19f,.045f,.27f),Ink("BCC6C9"));
+                for(int side=-1;side<=1;side+=2)
+                    creature.Oval(V(side*.13f,.20f,.40f),Vector3.one*.032f,Ink("253039"));
             }
             else
             {
-                creature.Block(V(0,.24f,0),V(.55f,.29f,.37f),Red);
-                for(int s=-1;s<=1;s+=2)
+                creature.Oval(V(0,.27f,0),V(.38f,.15f,.27f),Ink("AF593D"));
+                for(int side=-1;side<=1;side+=2)
                 {
-                    creature.Block(V(s*.35f,.27f,.17f),V(.2f,.19f,.21f),Red);
-
+                    creature.Beam(V(side*.13f,.31f,.19f),V(side*.17f,.44f,.25f),.038f,Red);
+                    creature.Oval(V(side*.17f,.44f,.25f),Vector3.one*.048f,Ink("302B29"));
+                    creature.Beam(V(side*.24f,.23f,.12f),V(side*.40f,.29f,.32f),.07f,Red);
+                    creature.Oval(V(side*.40f,.30f,.34f),V(.105f,.08f,.12f),Red);
+                    creature.Oval(V(side*.45f,.33f,.45f),V(.035f,.043f,.09f),Sand);
+                    creature.Oval(V(side*.36f,.30f,.46f),V(.032f,.035f,.08f),Sand);
                 }
             }
             animals[k]=creature.Finish(bird?"Coastal gull":"Shore crab",mat,root);
-            if(!bird) joints[k]=BuildJoints(0,animals[k],mat);
+            joints[k]=bird?GullWings(animals[k],mat):BuildJoints(0,animals[k],mat);
             habitats[k]=V(Centers[k%3]+(k/3-2)*4.2f,bird?3.6f:0,k%2==0?16:-16);
         }
         // Wildlife lives along the playable routes as well as on the outer beaches.
@@ -265,7 +272,7 @@ internal sealed class TidalIslands
             m.Beam(reef,reef+V(.18f,1.1f,0),.16f,i%2==0?Red:Ink("BC77AE"));
             m.Beam(reef+V(.1f,.45f,0),reef+V(-.36f,.85f,0),.12f,Red);
             Vector3 shard=V(-6+i*.38f,.16f,-3.4f+.45f*Mathf.Sin(i));
-            m.Point(shard,V(.22f,.4f,.2f),colors[0],i*13);
+            m.Oval(shard,V(.24f,.066f,.18f),Stone,i*3,7);
         }
         for(int i=0;i<9;i++)
         {
@@ -296,6 +303,23 @@ internal sealed class TidalIslands
             gates[i].gameObject.SetActive(!LowTide);
         }
         for(int k=0;k<animals.Length;k++) PoseAnimal(k);
+    }
+
+    static Transform[] GullWings(Transform body,Material mat)
+    {
+        var wings=new Transform[2];
+        for(int i=0;i<wings.Length;i++)
+        {
+            int side=2*i-1;
+            var wing=new DioramaMesh();
+            wing.Oval(V(side*.27f,0,0),V(.36f,.06f,.20f),Ink("B9C5CB"));
+            wing.Oval(V(side*.60f,0,-.10f),V(.30f,.043f,.13f),Ink("A4B2BA"));
+            for(int feather=0;feather<3;feather++)
+                wing.Oval(V(side*(.77f+feather*.045f),0,-.22f+feather*.07f),V(.18f,.029f,.048f),Ink("35434B"));
+            wings[i]=wing.Finish("Gull wing",mat,body);
+            wings[i].localPosition=V(side*.15f,.09f,0);
+        }
+        return wings;
     }
 
     static Transform[] BuildJoints(int species,Transform body,Material mat)
@@ -350,7 +374,10 @@ internal sealed class TidalIslands
         if(k<15 && k%3==0)
         {
             body.position=habitats[k]+V(1.4f*sn,.24f*Mathf.Sin(2*t),.65f*cs);
-            body.forward=V(1.4f*cs,0,-.65f*sn);
+            body.forward=V(1.4f*cs,.48f*Mathf.Cos(2*t),-.65f*sn);
+            float flap=8+32*Mathf.Max(0,Mathf.Sin(t))*Mathf.Sin(12*t);
+            for(int wing=0;wing<2;wing++)
+                joints[k][wing].localRotation=Quaternion.Euler(0,0,(wing*2-1)*flap);
             return;
         }
         int species=k<15?0:(k-15)/2;

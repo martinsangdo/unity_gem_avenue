@@ -60,23 +60,38 @@ public sealed partial class EggRaid
         if(atSea) StepHunt();
     }
 
+    bool CollectionComplete => tierCounts[4]>0 && tierCounts[5]>0 && tierCounts[6]>0 && tierCounts[7]>0;
+
     void StepHunt()
     {
         for(int i=0;i<finds.Length;i++)
         {
-            bool available=i!=1 || islands.LowTide || carried==i;
+            bool available=carried==i || (tierCounts[4+i]==0 || CollectionComplete) && (i!=1 || islands.LowTide);
             finds[i].gameObject.SetActive(available);
             if(!available) continue;
-            if(carried<0 && Vector3.Distance(runner.position,Treasures.Sites[i])<1.7f) carried=i;
-            finds[i].position=carried==i?runner.position+Vector3.up*3:
-                Treasures.Sites[i]+Vector3.up*(.8f+.12f*Mathf.Sin(Time.time*2+i));
-            finds[i].rotation=Quaternion.Euler(0,Time.time*36,0);
+            if(carried<0 && Vector3.Distance(runner.position,Treasures.Sites[i])<1.7f)
+            {
+                carried=i;
+                PlayCue(Cue.Pickup);
+            }
+            if(carried==i)
+            {
+                finds[i].localScale=Vector3.one;
+                avatar.Hold(finds[i]);
+            }
+            else
+            {
+                finds[i].localScale=Vector3.one*1.85f;
+                finds[i].position=Treasures.Sites[i]+Vector3.up*(.8f+.12f*Mathf.Sin(Time.time*2+i));
+                finds[i].rotation=Quaternion.Euler(0,Time.time*36,0);
+            }
         }
         if(islands.HitByWildlife(carried,runner.position))
         {
             finds[carried].position=Treasures.Sites[carried]+Vector3.up;
             carried=-1;
             runner.position=home;
+            PlayCue(Cue.Lost);
             deliveryMessage="Treasure dropped! Move clear of the warning circle.";
             messageUntil=Time.time+3;
             islands.ResetEncounter();
@@ -99,6 +114,8 @@ public sealed partial class EggRaid
             deliveryMessage=Treasures.Names[carried]+" delivered • +"+payout+" coins";
         }
         finds[carried].position=Treasures.Sites[carried]+Vector3.up;
+        finds[carried].gameObject.SetActive(CollectionComplete);
+        PlayCue(Cue.Success);
         carried=-1;
         islands.ResetEncounter();
         messageUntil=Time.time+4;

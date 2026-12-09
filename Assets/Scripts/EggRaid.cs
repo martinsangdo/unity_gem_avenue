@@ -29,6 +29,13 @@ public sealed partial class EggRaid : MonoBehaviour
         new RaidNest("Amethyst",new Vector3(22,0,-8),"C986FF",4.0f,2.1f,45),
         new RaidNest("Coral",new Vector3(-6,0,-9),"FF786D",3.8f,2.2f,30)
     };
+    const int CoralTier = 3;
+    const float CoralWindup = .95f, CoralSpeed = 12f, CoralReach = 8f, CoralRecovery = .85f;
+    enum CoralAttack { Windup, Charge, Recovery }
+    CoralAttack coralAttack;
+    float coralTimeLeft;
+    Vector3 coralHeading;
+    RoosterMotion coralMotion;
     int activeTier;
     readonly int[] tierCounts=new int[8], recentSlots=new int[24];
     string PetName(int i)=>i<4?nests[i].name:Treasures.Animals[i-4];
@@ -41,7 +48,6 @@ public sealed partial class EggRaid : MonoBehaviour
     Transform sails;
     SuneggArt.RunnerAvatar avatar;
     float guardDelay;
-    bool escapedGuard;
     const int MaxSpeedLevel = 10;
     int coins, speedLevel, shopFinger = -1;
     [System.Serializable]
@@ -62,7 +68,7 @@ public sealed partial class EggRaid : MonoBehaviour
     int baseLevel;
     int DisplayCapacity => 8 + 4 * baseLevel;
     int BaseCost => 25 * (1 << baseLevel);
-    enum ShopAction { None, Speed, Base, Pets, Rarest, Auto, MinusSun, PlusSun, MinusJade, PlusJade, MinusAmethyst, PlusAmethyst, MinusCoral, PlusCoral, Page, Ferry }
+    enum ShopAction { None, Speed, Base, Pets, Rarest, Auto, MinusSun, PlusSun, MinusJade, PlusJade, MinusAmethyst, PlusAmethyst, MinusCoral, PlusCoral, Page, Ferry, Settings, Sound, Minimap, Reset, CancelReset, ConfirmReset }
     bool editingDisplay, customDisplay;
     readonly int[] selected=new int[8];
     Transform deck;
@@ -101,12 +107,14 @@ public sealed partial class EggRaid : MonoBehaviour
 
     ShopAction ShopAt(Vector2 point)
     {
+        if(settingsOpen) return SettingsActionAt(point);
         if(editingDisplay)
         {
             for(int i=(int)ShopAction.Pets;i<=(int)ShopAction.Page;i++)
                 if(ControlRect((ShopAction)i).Contains(point)) return (ShopAction)i;
             return ShopAction.None;
         }
+        if(SettingsRect.Contains(point)) return ShopAction.Settings;
         if(CanSail && FerryRect.Contains(point)) return ShopAction.Ferry;
         if(PetsRect.Contains(point)) return ShopAction.Pets;
         if(BaseRect.Contains(point)) return ShopAction.Base;
@@ -116,6 +124,7 @@ public sealed partial class EggRaid : MonoBehaviour
     void Purchase(ShopAction action)
     {
         if(action==ShopAction.None) return;
+        if((int)action>=(int)ShopAction.Settings) { ApplySetting(action); return; }
         if(action==ShopAction.Ferry) { Travel(); return; }
         if(action==ShopAction.Page) { wildlifePage=!wildlifePage; return; }
         if(action==ShopAction.Speed) { BuySpeed(); return; }
@@ -349,7 +358,8 @@ public sealed partial class EggRaid : MonoBehaviour
             n.guard=Root(i==0?"Nest guard":n.name+" guardian",n.PatrolCenter);
             n.guard.SetParent(harbor,true);
             Shadow(n.guard,.72f);
-            SuneggArt.Rooster(islandMaterial,n.guard,n.color);
+            var rooster = SuneggArt.Rooster(islandMaterial,n.guard,n.color);
+            if(i==CoralTier) coralMotion=rooster.GetComponent<RoosterMotion>();
             n.guard.localScale=Vector3.one*(1.2f+.12f*i);
             n.egg=SuneggArt.Egg(islandMaterial,harbor,n.color);
             n.egg.name=n.name+" egg";
@@ -361,12 +371,14 @@ public sealed partial class EggRaid : MonoBehaviour
 #if UNITY_EDITOR
         if (Application.isBatchMode) saveKey += ".test." + System.Guid.NewGuid();
 #endif
+        InitializeSettings();
         LoadProgress();
         ApplyRegion();
     }
 
     void OnDestroy()
     {
+        ReleaseSettings();
         if (islandMaterial) Destroy(islandMaterial);
     }
 
@@ -389,12 +401,12 @@ public sealed partial class EggRaid : MonoBehaviour
                     {
                         if(shopFinger<0) {shopFinger=touch.fingerId; touchShop=ShopAt(touch.position);}
                     }
-                    else if (left && moveFinger < 0)
+                    else if (left && !settingsOpen && moveFinger < 0)
                     {
                         moveFinger = touch.fingerId;
                         anchor = StickOrigin(touch.position);
                     }
-                    else if (!left && !editingDisplay)
+                    else if (!left && !editingDisplay && !settingsOpen)
                     {
                         if(lookFinger<0) lookFinger=touch.fingerId;
                         else if(secondLookFinger<0) secondLookFinger=touch.fingerId;
@@ -422,7 +434,7 @@ public sealed partial class EggRaid : MonoBehaviour
                     haveSecond=!ended;
                 }
             }
-            if(haveFirst && haveSecond && !editingDisplay)
+            if(haveFirst && haveSecond && !editingDisplay && !settingsOpen)
             {
                 if(first.phase!=TouchPhase.Began && second.phase!=TouchPhase.Began)
                 {
@@ -446,8 +458,8 @@ public sealed partial class EggRaid : MonoBehaviour
         if (Input.GetMouseButtonDown(0))
         {
             mouseShop = ShopAt(mouse);
-            mouseMove = mouseShop==ShopAction.None && mouse.x < Screen.width * .5f;
-            mouseLook = mouseShop==ShopAction.None && !mouseMove;
+            mouseMove = !settingsOpen && mouseShop==ShopAction.None && mouse.x < Screen.width * .5f;
+            mouseLook = !settingsOpen && mouseShop==ShopAction.None && !mouseMove;
             anchor = StickOrigin(mouse);
             previousMouse = mouse;
         }
@@ -467,8 +479,11 @@ public sealed partial class EggRaid : MonoBehaviour
 
     void Update()
     {
-        if (suspended || splashIcon && Time.realtimeSinceStartupAsDouble < splashEndsAt) return;
+        if (Input.GetKeyDown(KeyCode.Escape) && HandleBack()) return;
+        if (!ready || suspended || splashIcon && Time.realtimeSinceStartupAsDouble < splashEndsAt) return;
+        bool wasInSettings=settingsOpen;
         Vector2 axis=ReadMovement();
+        if(wasInSettings || settingsOpen) return;
         if(editingDisplay) axis=Vector2.zero;
         Vector3 direction=Quaternion.Euler(0,yaw,0) * new Vector3(axis.x,0,axis.y);
         Vector3 previous = runner.position;
@@ -478,7 +493,7 @@ public sealed partial class EggRaid : MonoBehaviour
         if(direction.sqrMagnitude>.01f) runner.forward=direction;
         float distance = Vector3.Distance(previous,runner.position);
         float effort = Mathf.Clamp01(distance / Mathf.Max(.0001f, RunSpeed*Time.deltaTime));
-        avatar.Animate(distance,effort);
+        avatar.Animate(distance,effort,phase==Phase.Carrying || carried>=0);
         sails.Rotate(0,0,Time.deltaTime*35);
         if(atSea) StepHunt(); else StepRaid(Time.deltaTime);
         if(Input.GetKeyDown(KeyCode.F) && !editingDisplay) Travel();
@@ -501,7 +516,7 @@ public sealed partial class EggRaid : MonoBehaviour
 
     void Orbit(Vector2 pixels)
     {
-        if(editingDisplay) return;
+        if(editingDisplay || settingsOpen) return;
         float degreesPerPixel = 160f / Mathf.Max(1, Screen.height);
         yaw = Mathf.Repeat(yaw + pixels.x * degreesPerPixel, 360f);
         pitch = Mathf.Clamp(pitch - pixels.y * degreesPerPixel, 7f, 65f);
@@ -522,6 +537,55 @@ public sealed partial class EggRaid : MonoBehaviour
         view.transform.SetPositionAndRotation(cameraFocus - orbit * Vector3.forward * distance, orbit);
     }
 
+    void AimCoral(Transform guard)
+    {
+        Vector3 towardRunner = runner.position - guard.position;
+        coralHeading = towardRunner.sqrMagnitude > .00001f ? towardRunner.normalized : coralMotion.transform.forward;
+        coralAttack = CoralAttack.Windup;
+        coralTimeLeft = CoralWindup;
+        coralMotion.SetWindup(coralHeading, 0f);
+    }
+
+    bool StepCoral(Transform guard, float dt)
+    {
+        while (dt > 0)
+        {
+            float step = Mathf.Min(dt, coralTimeLeft);
+            coralTimeLeft -= step;
+            dt -= step;
+            switch (coralAttack)
+            {
+                case CoralAttack.Windup:
+                    coralMotion.SetWindup(coralHeading, 1f - coralTimeLeft / CoralWindup);
+                    if (coralTimeLeft > 0) break;
+                    coralMotion.EndWindup();
+                    coralAttack = CoralAttack.Charge;
+                    coralTimeLeft = CoralReach / CoralSpeed;
+                    break;
+                case CoralAttack.Charge:
+                    Vector3 start = guard.position;
+                    float stride = step * CoralSpeed;
+                    // Shorten the stride at shore so a diagonal charge never slides along it.
+                    if (Mathf.Abs(coralHeading.x) > .00001f)
+                        stride = Mathf.Min(stride, (Mathf.Sign(coralHeading.x)*24f-start.x)/coralHeading.x);
+                    if (Mathf.Abs(coralHeading.z) > .00001f)
+                        stride = Mathf.Min(stride, (Mathf.Sign(coralHeading.z)*11f-start.z)/coralHeading.z);
+                    stride = Mathf.Max(0, stride);
+                    guard.position = start + coralHeading * stride;
+                    float along = Mathf.Clamp(Vector3.Dot(runner.position-start,coralHeading), 0, stride);
+                    if ((runner.position - (start + along * coralHeading)).sqrMagnitude < .7f*.7f) return true;
+                    if (coralTimeLeft > 0 && stride >= step * CoralSpeed) break;
+                    coralAttack = CoralAttack.Recovery;
+                    coralTimeLeft = CoralRecovery;
+                    break;
+                case CoralAttack.Recovery:
+                    if (coralTimeLeft <= 0) AimCoral(guard);
+                    break;
+            }
+        }
+        return false;
+    }
+
     void StepRaid(float dt)
     {
         long now=Now;
@@ -540,8 +604,9 @@ public sealed partial class EggRaid : MonoBehaviour
                 phase=Phase.Carrying;
                 caught=false;
                 guardDelay=site.reaction;
-                escapedGuard=false;
-                site.egg.position=runner.position+Vector3.up*3f;
+                if(i==CoralTier) AimCoral(site.guard);
+                PlayCue(Cue.Pickup);
+                avatar.Hold(site.egg);
                 return;
             }
         }
@@ -550,22 +615,30 @@ public sealed partial class EggRaid : MonoBehaviour
         var guard=n.guard;
         if(phase==Phase.Carrying)
         {
-            egg.position=runner.position+Vector3.up*3f;
-            float reaction = Mathf.Min(dt,guardDelay);
-            guardDelay -= reaction;
-            escapedGuard |= Vector3.Distance(runner.position,n.position)>=12f;
-            GuardMove(guard,escapedGuard?n.PatrolCenter:runner.position,n.speed*(dt-reaction));
+            avatar.Hold(egg);
+            bool hit;
+            if(activeTier==CoralTier)
+                hit=StepCoral(guard,dt);
+            else
+            {
+                float reaction = Mathf.Min(dt,guardDelay);
+                guardDelay -= reaction;
+                GuardMove(guard,runner.position,n.speed*(dt-reaction));
+                hit=guardDelay<=0 && Vector3.Distance(runner.position,guard.position)<.7f;
+            }
             if(Vector3.Distance(runner.position,home)<1.7f)
             {
+                if(activeTier==CoralTier) coralMotion.EndWindup();
                 phase=Phase.Hatching;
                 timer=0;
                 egg.position=home+Vector3.up;
             }
-            else if(!escapedGuard && guardDelay<=0 && Vector3.Distance(runner.position,guard.position)<.7f)
+            else if(hit)
             {
                 runner.position=home;
                 guard.position=n.PatrolCenter;
                 phase=Phase.Exploring;
+                PlayCue(Cue.Lost);
                 caught=true;
                 noticeUntil=Time.time+2;
             }
@@ -583,6 +656,7 @@ public sealed partial class EggRaid : MonoBehaviour
                     recentSlots[(hatched-1)%recentSlots.Length]=activeTier;
                     if(!customDisplay) ShowPet(hatched);
                 }
+                PlayCue(Cue.Success);
                 n.readyAt=now+n.respawnSeconds*1000L;
                 egg.gameObject.SetActive(n.respawnSeconds==0);
                 egg.rotation=Quaternion.identity;
@@ -685,6 +759,7 @@ public sealed partial class EggRaid : MonoBehaviour
         Rect safe=Screen.safeArea;
         float h=ShopRect.height;
         var style=new GUIStyle(GUI.skin.label) { padding=new RectOffset(), fontStyle=FontStyle.Bold, fontSize=Mathf.RoundToInt(h*.47f), alignment=TextAnchor.MiddleCenter };
+        if(settingsOpen) { DrawSettings(style); return; }
         // Keep labels readable close to the base and clear the HUD while raiding.
         if(view && (runner.position-home).sqrMagnitude < 100)
         {
@@ -704,8 +779,9 @@ public sealed partial class EggRaid : MonoBehaviour
         if(atSea && !editingDisplay) DrawHuntMarkers(style,h);
         string hint=phase==Phase.Carrying?(guardDelay>0?"Egg secured! Head back to the hatchery":"Guard chasing! Get back to the hatchery"):
             phase==Phase.Hatching?"Hatching…":Time.time<noticeUntil?(caught?"Caught! Try another raid":"Pet hatched! Raid again"):(Application.isMobilePlatform ? "Left drag: move   •   Right: drag to look, pinch to zoom" : "WASD: move   •   Right-drag: look");
-        if(phase==Phase.Carrying) hint=escapedGuard?"Guard turned back • Return to the hatchery":
-            $"{nests[activeTier].name} egg • Head away from the nest";
+        if(phase==Phase.Carrying) hint=$"{nests[activeTier].name} egg • Return to the hatchery";
+        if(phase==Phase.Carrying && activeTier==CoralTier && coralAttack==CoralAttack.Windup)
+            hint="Coral winds up! Dodge sideways";
         else if(phase==Phase.Exploring && Time.time>=noticeUntil)
         {
             foreach(var n in nests)
@@ -719,7 +795,7 @@ public sealed partial class EggRaid : MonoBehaviour
         if(atSea) hint="Level 2 • "+HuntHint();
         else if(phase==Phase.Exploring) hint+=FerryUnlocked?"  •  Ferry at southwest dock":"  •  Ferry eggs "+EggKinds+"/4";
         float y=Screen.height-safe.yMax+8;
-        if(atSea && !editingDisplay) DrawIslandChart(safe,y+h*.85f);
+        if(atSea && showMinimap && !editingDisplay) DrawIslandChart(safe,y+h*.85f);
         string balance=$"Coins {coins}";
         float countWidth=style.CalcSize(new GUIContent(balance)).x+4;
         HudText(new Rect(safe.xMax-countWidth-12,y,countWidth,h*.65f),balance,style,new Color(1,.85f,.32f));
@@ -736,6 +812,7 @@ public sealed partial class EggRaid : MonoBehaviour
         HudButton(BaseRect,$"Base {Shown}/{DisplayCapacity}",baseLevel==MaxBaseLevel?"MAX":$"+4 slots · {BaseCost} coins",
             style,coins>=BaseCost && baseLevel<MaxBaseLevel?green:slate);
         HudButton(PetsRect,"Display pets","",style,new Color(.08f,.34f,.42f,.95f));
+        if(!editingDisplay) HudButton(SettingsRect,"Settings","",style,slate);
         if(CanSail && !editingDisplay) HudButton(FerryRect,"Board ferry",atSea?"Home harbor":"Tidal Islands",style,green);
         DrawMovementPad();
         GUI.backgroundColor=Color.white;

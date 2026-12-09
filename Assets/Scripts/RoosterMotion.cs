@@ -6,6 +6,17 @@ public sealed class RoosterMotion : MonoBehaviour
     readonly Transform[] shins = new Transform[2], feet = new Transform[2];
     Vector3 previous;
     float phase, drive;
+    float windupProgress;
+    bool windingUp;
+
+    public void SetWindup(Vector3 heading, float progress)
+    {
+        windingUp = true;
+        windupProgress = progress;
+        transform.rotation = Quaternion.LookRotation(heading);
+    }
+
+    public void EndWindup() => windingUp = false;
 
     public void Bind(Transform body, Transform neck, Transform[] legs, Transform[] toes)
     {
@@ -24,7 +35,7 @@ public sealed class RoosterMotion : MonoBehaviour
         previous = transform.position;
         float distance = travel.magnitude;
         float speed = distance / (dt * transform.lossyScale.y);
-        if (distance > .0001f)
+        if (!windingUp && distance > .0001f)
             transform.rotation = Quaternion.RotateTowards(transform.rotation,
                 Quaternion.LookRotation(travel), (330 + 40 * speed) * dt);
 
@@ -34,6 +45,13 @@ public sealed class RoosterMotion : MonoBehaviour
         float pulse = Mathf.Sin(phase * Mathf.PI * 2);
         torso.localPosition = Vector3.up * (.05f * pulse * pulse * drive);
         head.localPosition = new Vector3(0, -.035f * pulse * pulse, .085f * Mathf.Sin(phase * Mathf.PI * 4)) * drive;
+        float scrape = 0;
+        if (windingUp)
+        {
+            scrape = Mathf.Sin(windupProgress * Mathf.PI * 4);
+            torso.localPosition = new Vector3(0, -.16f, -.1f);
+            head.localPosition = new Vector3(0, -.13f, .14f);
+        }
         for (int i = 0; i < 2; i++)
         {
             float cycle = Mathf.Repeat(phase + .5f * i, 1);
@@ -43,6 +61,8 @@ public sealed class RoosterMotion : MonoBehaviour
             float lift = Mathf.Sin(swing * Mathf.PI) * .20f;
             float x = i == 0 ? -.23f : .23f;
             Vector3 ankle = new Vector3(x, .08f + lift * drive, z * drive);
+            if (windingUp && i == 0)
+                ankle += new Vector3(0, Mathf.Max(0,scrape) * .15f, scrape * .32f);
             Vector3 hip = new Vector3(x, .54f + torso.localPosition.y, 0);
             feet[i].localPosition = ankle;
             feet[i].localRotation = Quaternion.Euler(-14 * Mathf.Sin(2 * Mathf.PI * swing) * drive,0,0);

@@ -34,11 +34,26 @@ public static class RaidSmokeTest
             {
                 if(phase.GetValue(raid).ToString()!=state) throw new Exception("Expected "+state);
             }
+            void CheckCarry(Transform item, System.Action update)
+            {
+                Quaternion original=runner.rotation;
+                foreach(float turn in new[]{0f,90f})
+                {
+                    runner.rotation=original*Quaternion.Euler(0,turn,0);
+                    update();
+                    Vector3 offset=runner.InverseTransformPoint(item.position);
+                    if(Mathf.Abs(offset.x)>.25f || offset.y<.85f || offset.y>1.5f || offset.z<.3f || offset.z>.8f)
+                        throw new Exception(item.name+" outside chest carry position: "+offset);
+                }
+                runner.rotation=original;
+                update();
+            }
             var home=runner.position;
             var nest=GameObject.Find("Nest").transform.position;
             runner.position=nest - Vector3.right*1.9f;
             Tick(.02f);
             Expect("Carrying");
+            CheckCarry(GameObject.Find("Sun egg").transform,()=>Tick(0));
             var distance=Vector3.Distance(runner.position,guard.position);
             Tick(1f);
             if(guard.position == runner.position || Mathf.Abs(Vector3.Distance(runner.position,guard.position)-distance)>.001f)
@@ -91,14 +106,21 @@ public static class RaidSmokeTest
                 if(Mathf.Abs(moved-(name=="Jade"?.35f:.40f))>.01f) throw new Exception("Wrong guard speed: "+name);
                 // A half-second steering pause followed by a sustained escape at starting speed.
                 Tick(.5f);
+                bool chasedBeyondTwelve=false;
                 for(int frame=0;frame<500 && phase.GetValue(raid).ToString()=="Carrying";frame++)
                 {
                     runner.position=Vector3.MoveTowards(runner.position,home,5.4f*.02f);
+                    float beforeStep=Vector3.Distance(sentinel.position,runner.position);
                     Tick(.02f);
+                    if(Vector3.Distance(runner.position,site.position)>12.5f && Vector3.Distance(runner.position,home)>2)
+                    {
+                        if(Vector3.Distance(sentinel.position,runner.position)>=beforeStep)
+                            throw new Exception("Guard abandoned a distant carrier: "+name);
+                        chasedBeyondTwelve=true;
+                    }
                 }
                 Expect("Hatching");
-                if(!(bool)typeof(EggRaid).GetField("escapedGuard",flags).GetValue(raid))
-                    throw new Exception("Guard failed to break pursuit");
+                if(!chasedBeyondTwelve) throw new Exception("Long pursuit was not exercised");
                 Tick(1.3f);
                 runner.position=site.position;
                 Tick(.02f);
@@ -166,8 +188,47 @@ public static class RaidSmokeTest
             runner.position=new Vector3(-21,0,-10);
             travel.Invoke(raid,null);
             if((bool)sea.GetValue(raid)) throw new Exception("Ferry unlocked with three kinds");
-            runner.position=GameObject.Find("Coral nest").transform.position;
-            Tick(.02f); runner.position=home; Tick(.02f); Tick(1.3f);
+            var coralNest=GameObject.Find("Coral nest").transform.position;
+            var coralGuard=GameObject.Find("Coral guardian").transform;
+            runner.position=coralNest;
+            Tick(.02f);
+            Expect("Carrying");
+            var windupStart=coralGuard.position;
+            Tick(.5f);
+            Expect("Carrying");
+            var coralBird=coralGuard.GetComponentInChildren<RoosterMotion>();
+            coralBird.SendMessage("LateUpdate");
+            if(Vector3.Distance(windupStart,coralGuard.position)>.01f ||
+                Vector3.Angle(coralBird.transform.forward,runner.position-windupStart)>5f ||
+                coralBird.transform.Find("Feathers").localPosition.y>=0)
+                throw new Exception("Coral did not plant, crouch and face the carrier during windup");
+            for(int frame=0;frame<80 && phase.GetValue(raid).ToString()=="Carrying";frame++) Tick(.02f);
+            Expect("Exploring");
+            if(runner.position!=home) throw new Exception("Standing in the Coral charge did not respawn the carrier");
+
+            runner.position=coralNest;
+            Tick(.02f);
+            Expect("Carrying");
+            windupStart=coralGuard.position;
+            Vector3 aim=(runner.position-windupStart).normalized;
+            Vector3 sideways=Vector3.Cross(aim,Vector3.up);
+            for(int frame=0;frame<100;frame++)
+            {
+                // Use starting movement speed for a short sidestep during the warning.
+                if(frame>=10 && frame<30) runner.position+=sideways*(5.4f*.02f);
+                Tick(.02f);
+                Expect("Carrying");
+                Vector3 advance=coralGuard.position-windupStart;
+                if(Mathf.Abs(Vector3.Dot(advance,sideways))>.04f)
+                    throw new Exception("Coral steered into a dodge after locking its aim");
+            }
+            if(Vector3.Dot(coralGuard.position-windupStart,aim)<3f)
+                throw new Exception("Coral did not charge past the dodging carrier");
+            var recoverySpot=coralGuard.position;
+            Tick(.1f);
+            if(Vector3.Distance(coralGuard.position,recoverySpot)>.01f) throw new Exception("Coral did not recover after missing");
+            runner.position=home; Tick(.02f); Expect("Hatching"); Tick(1.3f);
+            Debug.Log("CORAL CHARGE PASSED: windup, capture, retry, sideways dodge, recovery and delivery");
             if(!(bool)sea.GetValue(raid) || !GameObject.Find("Tidal Islands") || GameObject.Find("Coral nest"))
                 throw new Exception("Fourth hatch did not open Level 2 automatically");
             foreach(string oldProp in new[]{"Sun egg","Jade egg","Amethyst egg","Coral egg","Nest guard","Hatchery mill"})
@@ -191,16 +252,26 @@ public static class RaidSmokeTest
             var sites=new[]{new Vector3(-7,0,0),new Vector3(20,0,10),new Vector3(55,0,-10),new Vector3(61,0,15)};
             var payouts=new[]{12,25,45,75};
             var owned=(int[])typeof(EggRaid).GetField("tierCounts",flags).GetValue(raid);
-            for(int i=0;i<sites.Length;i++)
+            var held=typeof(EggRaid).GetField("carried",flags);
+            var finds=(Transform[])typeof(EggRaid).GetField("finds",flags).GetValue(raid);
+            for(int delivery=0;delivery<2;delivery++)
             {
-                for(int delivery=0;delivery<2;delivery++)
+                for(int i=0;i<sites.Length;i++)
                 {
                     int before=Balance();
                     runner.position=sites[i]; hunt.Invoke(raid,null);
-                    if(owned[i+4]!=delivery) throw new Exception("Unlocked before delivery");
+                    if((int)held.GetValue(raid)!=i || owned[i+4]!=delivery)
+                        throw new Exception("Incorrect pickup for site "+i);
+                    if(delivery==0 && i==0) CheckCarry(finds[i],()=>hunt.Invoke(raid,null));
                     runner.position=home; hunt.Invoke(raid,null);
                     if(owned[i+4]!=1 || Balance()-before!=(delivery==0?0:payouts[i]))
                         throw new Exception("Incorrect treasure reward for site "+i);
+                    if(i==0 && delivery==0)
+                    {
+                        runner.position=sites[0]; hunt.Invoke(raid,null);
+                        if(finds[0].gameObject.activeSelf || (int)held.GetValue(raid)!=-1)
+                            throw new Exception("Sea glass repeated before collection was complete");
+                    }
                 }
             }
             var landscape=typeof(EggRaid).GetField("islands",flags).GetValue(raid);
@@ -211,10 +282,14 @@ public static class RaidSmokeTest
             Vector3 previous=crab.position;
             float lowest=float.MaxValue,highest=float.MinValue,legMotion=0,stroke=0,flap=0;
             var leg=crab.Find("Walking leg"); var fin=turtle.Find("Front flipper"); var wing=puffin.Find("Flight wing");
+            var gullWing=wildlife[0].Find("Gull wing");
+            Quaternion gullRest=gullWing.localRotation;
+            float gullFlap=0;
             var legRest=leg.localRotation; var finRest=fin.localRotation; var wingRest=wing.localRotation;
             for(int sample=0;sample<192;sample++)
             {
                 Advance(.125f);
+                gullFlap=Mathf.Max(gullFlap,Quaternion.Angle(gullRest,gullWing.localRotation));
                 Vector3 stepAcross=crab.position-previous;
                 if(Mathf.Abs(Vector3.Dot(crab.forward,stepAcross))>.012f) throw new Exception("Crab moving head-first");
                 previous=crab.position;
@@ -226,6 +301,7 @@ public static class RaidSmokeTest
                 stroke=Mathf.Max(stroke,Quaternion.Angle(finRest,fin.localRotation));
                 flap=Mathf.Max(flap,Quaternion.Angle(wingRest,wing.localRotation));
             }
+            if(gullFlap<15f) throw new Exception("Coastal gull wings did not flap");
             if(lowest> -1 || highest<.1f || legMotion<15 || stroke<30 || flap<45)
                 throw new Exception("Incomplete wildlife animation cycle");
             Debug.Log("WILDLIFE MOTION PASSED: sideways gait, swimming strokes, diving cycle and wingbeats");
@@ -234,7 +310,6 @@ public static class RaidSmokeTest
             Advance(15);
             if(Walk(10) || !Walk(-10)) throw new Exception("High tide crossing incorrect");
             runner.position=sites[1]; hunt.Invoke(raid,null);
-            var held=typeof(EggRaid).GetField("carried",flags);
             if((int)held.GetValue(raid)!=-1) throw new Exception("Collected submerged pearl");
             runner.position=sites[2]; hunt.Invoke(raid,null); Advance(2); hunt.Invoke(raid,null);
             if((int)held.GetValue(raid)!=2) throw new Exception("Crab warning ended early");
@@ -272,6 +347,33 @@ public static class RaidSmokeTest
             foreach(var probe in new[]{legacy,restored})
                 typeof(EggRaid).GetField("ready",flags).SetValue(probe,false);
             typeof(EggRaid).GetField("ready",flags).SetValue(raid,false);
+            bool Flag(string name)=>(bool)typeof(EggRaid).GetField(name,flags).GetValue(raid);
+            var audio=raid.GetComponent<AudioSource>();
+            if(!audio || !Flag("soundOn") || !Flag("showMinimap")) throw new Exception("Incorrect initial settings");
+            foreach(var cue in new[]{"Pickup","Success","Lost"})
+                if(!Resources.Load<AudioClip>("Sounds/"+cue)) throw new Exception("Missing cue "+cue);
+            string progress=PlayerPrefs.GetString(key);
+            Choose(raid,"Settings");
+            if(!Flag("settingsOpen") || Time.timeScale!=0) throw new Exception("Settings failed to pause game");
+            Choose(raid,"Sound"); Choose(raid,"Minimap");
+            if(!audio.mute || Flag("soundOn") || Flag("showMinimap") ||
+                PlayerPrefs.GetInt(key+".Sound")!=0 || PlayerPrefs.GetInt(key+".Minimap")!=0)
+                throw new Exception("Preferences failed to persist");
+            Choose(raid,"Reset");
+            if(!Flag("confirmingReset") || PlayerPrefs.GetString(key)!=progress) throw new Exception("Reset did not wait for consent");
+            Choose(raid,"CancelReset");
+            if(Flag("confirmingReset") || PlayerPrefs.GetString(key)!=progress) throw new Exception("Cancel deleted progress");
+            Choose(raid,"Reset");
+            var back=typeof(EggRaid).GetMethod("HandleBack",flags);
+            back.Invoke(raid,null);
+            if(Flag("confirmingReset") || !Flag("settingsOpen")) throw new Exception("Back failed to cancel reset");
+            back.Invoke(raid,null);
+            if(Flag("settingsOpen") || Time.timeScale!=1) throw new Exception("Back failed to close settings");
+            Choose(raid,"Settings"); Choose(raid,"Reset"); Choose(raid,"ConfirmReset");
+            if(PlayerPrefs.HasKey(key) || PlayerPrefs.GetInt(key+".Sound",1)!=0 || PlayerPrefs.GetInt(key+".Minimap",1)!=0)
+                throw new Exception("Confirmed reset did not clear just gameplay progress");
+            PlayerPrefs.DeleteKey(key+".Sound"); PlayerPrefs.DeleteKey(key+".Minimap");
+            Debug.Log("SETTINGS PASSED: pause, sound, minimap, persistent preferences, confirmation, cancellation, Back and reset");
             PlayerPrefs.DeleteKey(key);
             PlayerPrefs.Save();
             Debug.Log("RAID SMOKE PASSED: pickup, pursuit, capture, delivery, hatch, repeat");
