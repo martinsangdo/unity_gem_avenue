@@ -8,6 +8,7 @@ public sealed partial class EggRaid
     int expeditionLevel;
     bool routeMenu, holdingParcel;
     ExpeditionMap trail;
+    ExpeditionPursuer pursuer;
     Transform trailRoot, parcel;
     bool OnTrail => expeditionLevel>=3;
     int CurrentLevel => OnTrail ? expeditionLevel : atSea ? 2 : 1;
@@ -85,6 +86,7 @@ public sealed partial class EggRaid
             4 => new CliffTrail(islandMaterial,trailRoot),
             _ => new CalderaTrail(islandMaterial,trailRoot)
         };
+        pursuer=new ExpeditionPursuer(expeditionLevel,islandMaterial,trailRoot);
         TidalIslands.Ferry(islandMaterial,trailRoot,Vector3.zero);
         trail.ShowProgress(Stage);
         PlaceParcel();
@@ -124,8 +126,11 @@ public sealed partial class EggRaid
         int stage=Stage;
         bool hit=trail.Tick(dt,runner.position,stage,holdingParcel);
         if(stage==3) return;
-        if(holdingParcel && hit)
+        bool caughtByPursuer=holdingParcel && pursuer.Tick(dt,runner.position,trail.IsChaseSheltered(runner.position,stage));
+        bool atGoal=Vector3.Distance(runner.position,trail.Goal(stage))<=1.45f;
+        if(holdingParcel && (hit || caughtByPursuer && !atGoal))
         {
+            pursuer.End();
             runner.position=TrailCheckpoint;
             holdingParcel=false;
             parcel.position=trail.Pickup(stage)+Vector3.up;
@@ -139,11 +144,13 @@ public sealed partial class EggRaid
             parcel.position=trail.Pickup(stage)+Vector3.up*(.95f+.1f*Mathf.Sin(Time.time*2));
             if(Vector3.Distance(runner.position,trail.Pickup(stage))>1.35f) return;
             holdingParcel=true;
+            pursuer.Begin(runner.position,trail.Goal(stage),stage);
             messageUntil=0;
             PlayCue(Cue.Pickup);
         }
         avatar.Hold(parcel);
-        if(Vector3.Distance(runner.position,trail.Goal(stage))>1.45f) return;
+        if(!atGoal) return;
+        pursuer.End();
         deliveries[expeditionLevel-3]++;
         trail.ShowProgress(Stage);
         PlaceParcel();

@@ -47,7 +47,7 @@ public sealed partial class EggRaid
             }
         }
         if(trailRoot) { trailRoot.gameObject.SetActive(false); Destroy(trailRoot.gameObject); }
-        trail=null; parcel=null; holdingParcel=false;
+        pursuer=null; trail=null; parcel=null; holdingParcel=false;
         if(OnTrail) BuildTrail();
         deck.gameObject.SetActive(!OnTrail);
         foreach(var pet in pets) if(pet) pet.gameObject.SetActive(!OnTrail);

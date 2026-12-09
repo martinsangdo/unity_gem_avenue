@@ -26,18 +26,14 @@ internal sealed class CliffTrail : ExpeditionMap
     public CliffTrail(Material material, Transform root) : base(material,root)
     {
         var land=new DioramaMesh();
-        land.Block(V(7,-6,9),V(110,.6f,90),Ink("B3CBD2"));
-        foreach(Rect terrace in Terraces) BuildLedge(land,terrace,0,Moss);
+        WindwardLandscape.Build(land,Terraces);
+        land.Finish("Windward alpine strata",Resources.Load<Material>("BiomeGround"),root);
+        land=new DioramaMesh();
         for(int i=0;i<2;i++)
         {
             float z=i==0?0:11.5f;
             windSigns[i]=TrailSignal.Create("Wind crossing sign",material,root,V(8.7f,0,z-1.55f));
             windSigns[i].Show(true);
-            BuildLedge(land,new Rect(4,z-5,9,2),-.65f,Ochre);
-            float rampX=i==0?4.5f:12.5f;
-            for(int step=0;step<6;step++)
-                BuildLedge(land,new Rect(rampX-.75f,z-3.4f+step*.36f,1.5f,.42f),
-                    -.65f+step*.13f,Straw);
             for(int j=0;j<4;j++)
             {
                 var tuft=new DioramaMesh();
@@ -95,12 +91,25 @@ internal sealed class CliffTrail : ExpeditionMap
             pikas[i]=pika.Finish("Lookout pika",material,root);
         }
         var flight=new DioramaMesh();
-        flight.Oval(V(0,0,0),V(.28f,.26f,.66f),Dark);
-        flight.Oval(V(0,.12f,.59f),V(.2f,.2f,.24f),Rust);
+        flight.Oval(V(0,0,0),V(.30f,.28f,.72f),Dark);
+        flight.Oval(V(0,.16f,.46f),V(.27f,.20f,.25f),Cream);
+        flight.Oval(V(0,.21f,.67f),V(.17f,.17f,.25f),Rust);
+        flight.Beam(V(0,.22f,.84f),V(0,.17f,1f),.07f,Ochre,7);
+        flight.Beam(V(0,.17f,1f),V(0,.09f,1.03f),.035f,Ochre,6);
+        flight.Oval(V(0,-.05f,-.70f),V(.29f,.065f,.38f),Dark);
         for(int side=-1;side<=1;side+=2)
         {
-            flight.Beam(V(side*.18f,.03f,0),V(side*1.1f,.24f,0),.21f,Dark,5);
-            flight.Beam(V(side*1.1f,.24f,0),V(side*1.85f,.17f,-.26f),.14f,Cream,5);
+            flight.Oval(V(side*.15f,.24f,.75f),V(.035f,.036f,.038f),Dark);
+            flight.Oval(V(side*.75f,.08f,0),V(.82f,.095f,.38f),Dark,side*8);
+            flight.Oval(V(side*.86f,.135f,.095f),V(.64f,.09f,.21f),Cream,side*8);
+            for(int feather=0;feather<5;feather++)
+            {
+                Vector3 joint=V(side*1.20f,.15f,.16f-feather*.08f);
+                Vector3 tip=V(side*(2.14f-feather*.12f),.20f+feather*.012f,.18f-feather*.20f);
+                var quill=Quaternion.FromToRotation(Vector3.up,(tip-joint).normalized);
+                flight.Rings((tip+joint)*.5f,V(.10f,(tip-joint).magnitude*.5f,.11f),
+                    new[]{-1f,0f,1f},new[]{.55f,1f,.08f},6,feather%2==0?Dark:Ink("444454"),quill);
+            }
         }
         glider=flight.Finish("Soaring condor",material,root);
         var woven=new DioramaMesh();
@@ -122,28 +131,56 @@ internal sealed class CliffTrail : ExpeditionMap
         ShowProgress(0);
     }
 
-    static void BuildLedge(DioramaMesh mesh,Rect footprint,float top,Color surface)
-    {
-        float x=footprint.center.x,z=footprint.center.y;
-        mesh.Block(V(x,top-2.1f,z),V(footprint.width,4.04f,footprint.height),Shale);
-        mesh.Block(V(x,top-.035f,z),V(footprint.width,.08f,footprint.height),surface);
-    }
-
     static Transform BuildRam(Material material,Transform root)
     {
         var m=new DioramaMesh();
-        m.Oval(V(0,.69f,0),V(.82f,.51f,.41f),Cream);
-        m.Oval(V(.69f,.94f,0),V(.37f,.38f,.28f),Ochre);
-        for(int s=-1;s<=1;s+=2)
+        var wool=Ink("AF987E"); var muzzle=Ink("CABB9F"); var horn=Ink("BC986A");
+        m.Oval(V(-.07f,.71f,0),V(.77f,.42f,.36f),wool);
+        m.Oval(V(.38f,.76f,0),V(.41f,.47f,.37f),Ink("887562"));
+        m.Oval(V(-.53f,.76f,0),V(.33f,.34f,.32f),Cream);
+        m.Oval(V(.64f,.98f,0),V(.33f,.35f,.24f),wool,-12);
+        m.Oval(V(.89f,.89f,0),V(.28f,.185f,.17f),muzzle,-12);
+        m.Oval(V(1.10f,.89f,0),V(.083f,.075f,.138f),Dark);
+        m.Oval(V(-.79f,.74f,0),V(.13f,.16f,.12f),Cream,15);
+        for(int side=-1;side<=1;side+=2)
         {
-            m.Oval(V(.81f,1.02f,s*.23f),V(.06f,.065f,.045f),Dark);
-            m.Beam(V(.68f,1.24f,s*.15f),V(.45f,1.38f,s*.38f),.13f,Dark);
-            m.Beam(V(.45f,1.38f,s*.38f),V(.37f,1.11f,s*.43f),.1f,Dark);
-            m.Beam(V(.37f,1.11f,s*.43f),V(.53f,1.07f,s*.43f),.07f,Dark);
-            for(int l=-1;l<=1;l+=2)
-                m.Beam(V(l*.45f,.45f,s*.24f),V(l*.48f,.09f,s*.25f),.11f,Dark);
+            m.Oval(V(.78f,1.055f,side*.207f),V(.048f,.045f,.039f),Dark);
+            m.Oval(V(.48f,1.105f,side*.27f),V(.13f,.078f,.14f),muzzle);
+            // Ridged spiral horn narrows as it turns forward by the cheek.
+            Vector3 previous=V(.63f,1.245f,side*.15f);
+            for(int j=1;j<=12;j++)
+            {
+                float t=j/12f,a=(.33f+t*1.62f)*Mathf.PI;
+                float radius=.27f-.10f*t;
+                Vector3 next=V(.55f+radius*Mathf.Cos(a),1.12f+radius*Mathf.Sin(a),side*(.21f+.16f*t));
+                float girth=.13f*(1-t)+.026f;
+                m.Beam(previous,next,girth,j%3==0?Ink("94724E"):horn,9);
+                previous=next;
+            }
+            for(int leg=-1;leg<=1;leg+=2)
+            {
+                var hip=V(leg*.48f,.54f,side*.24f);
+                var knee=V(leg*.46f-.07f,.29f,side*.24f);
+                var foot=V(leg*.50f,.07f,side*.245f);
+                m.Beam(hip,knee,.107f,wool);
+                m.Beam(knee,foot,.075f,muzzle);
+                m.Oval(foot+V(.04f,-.015f,0),V(.122f,.07f,.083f),Dark,0,8);
+            }
         }
         return m.Finish("Windward ram",material,root);
+    }
+
+    public override bool IsChaseSheltered(Vector3 position,int stage)
+    {
+        // Wind can put the courier on the lower shelf. Give them room to climb back.
+        if(position.y<-.05f || position.x>=3 && position.x<=14 &&
+            (Mathf.Abs(position.z)<=2.4f || Mathf.Abs(position.z-11.5f)<=2.4f)) return true;
+        for(int i=0;i<stage && i<RamOrigins.Length;i++)
+        {
+            var offset=position-RamOrigins[i];
+            if(offset.x>=-1.5f && offset.x<=RamDistances[i]+1.5f && Mathf.Abs(offset.z)<=2) return true;
+        }
+        return false;
     }
 
     public override Vector3 Pickup(int stage)=>Eggs[Mathf.Clamp(stage,0,2)];

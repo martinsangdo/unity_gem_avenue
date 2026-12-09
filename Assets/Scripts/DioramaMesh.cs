@@ -32,11 +32,13 @@ internal sealed class DioramaMesh
         Side(d,h,g,c); Side(a,b,f,e);
     }
 
-    void Face(Vector3 a, Vector3 b, Vector3 c, Color tint)
+    public void Face(Vector3 a, Vector3 b, Vector3 c, Color tint)=>Face(a,b,c,tint,tint,tint);
+
+    public void Face(Vector3 a,Vector3 b,Vector3 c,Color ca,Color cb,Color cc)
     {
         int i = vertices.Count;
         vertices.Add(a); vertices.Add(b); vertices.Add(c);
-        colors.Add(tint); colors.Add(tint); colors.Add(tint);
+        colors.Add(ca); colors.Add(cb); colors.Add(cc);
         triangles.Add(i); triangles.Add(i+1); triangles.Add(i+2);
     }
 

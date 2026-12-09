@@ -26,7 +26,7 @@ public sealed partial class EggRaid : MonoBehaviour
     readonly RaidNest[] nests = {
         new RaidNest("Sun",new Vector3(15,0,0),"FFC53D",3.0f,2.6f,0),
         new RaidNest("Jade",new Vector3(2,0,9),"37D9A0",3.5f,2.4f,20),
-        new RaidNest("Amethyst",new Vector3(22,0,-8),"C986FF",4.0f,2.1f,45),
+        new RaidNest("Amethyst",new Vector3(22,0,-8),"C986FF",2.65f,2.1f,45),
         new RaidNest("Coral",new Vector3(-6,0,-9),"FF786D",3.8f,2.2f,30)
     };
     const int CoralTier = 3;
@@ -489,6 +489,7 @@ public sealed partial class EggRaid : MonoBehaviour
         bool wasInSettings=settingsOpen || routeMenu;
         Vector2 axis=ReadMovement();
         if(wasInSettings || settingsOpen || routeMenu) return;
+        if(OnTrail && editingDisplay) return;
         if(editingDisplay) axis=Vector2.zero;
         Vector3 direction=Quaternion.Euler(0,yaw,0) * new Vector3(axis.x,0,axis.y);
         Vector3 previous = runner.position;

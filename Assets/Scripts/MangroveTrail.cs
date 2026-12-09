@@ -3,84 +3,99 @@ using static DioramaMesh;
 
 internal sealed class MangroveTrail : ExpeditionMap
 {
-    const float WestEdge = 5f, EastEdge = 10f, RootZ = 8f, FordZ = -5f, ShellWidth = 1.15f;
-    static readonly Color Bark = Ink("84533C"), Leaf = Ink("417D56"), Moss = Ink("82AA54");
-    static readonly Color Shell = Ink("45694F"), Gold = Ink("E1B75D"), Cream = Ink("FBE9AF");
-    static readonly Vector3[] Sites = { V(14,0,3), V(17,0,-6), V(18,0,8) };
+    // Each creek cuts completely through the map. The same bounds guide movement and navigation.
+    readonly struct Creek
+    {
+        public readonly float west, east, z, halfWidth;
+        public Creek(float west,float east,float z,float halfWidth)
+        {
+            this.west=west; this.east=east; this.z=z; this.halfWidth=halfWidth;
+        }
+        public float Mid=>(west+east)*.5f;
+        public bool Between(Vector3 p)=>p.x>west && p.x<east;
+    }
+
+    static readonly Creek RootCreek=new(4,8,2,1.33f), TurtleCreek=new(15,20,-3,1.15f),
+        Ford=new(27,32,4,1.05f);
+    static readonly Creek[] Creeks={RootCreek,TurtleCreek,Ford};
+    const float WarningTime=1.4f, LungeTime=.9f, StrikePeriod=7;
+    static readonly Color Bark = Ink("84533C"), Leaf = Ink("417D56");
+    static readonly Color Gold = Ink("E1B75D"), Cream = Ink("FBE9AF");
+    static readonly Vector3[] Sites = { V(11,0,4), V(23,0,-5), V(37,0,6) };
     readonly Transform turtle, croc, warning;
     readonly Transform[] reeds = new Transform[2];
-    readonly Transform[] wildlife = new Transform[Sites.Length];
+    readonly MangroveWildlife wildlife;
+    readonly MangroveBeaconGrove grove;
     readonly TrailSignal turtleSign, fordSign;
     float turtleClock = 8.5f, strikeClock;
-    bool shellOpen;
+    bool shellOpen, encounterStarted;
 
     public MangroveTrail(Material material, Transform root) : base(material,root)
     {
-        turtleSign=TrailSignal.Create("Turtle crossing sign",material,root,V(7.5f,0,1.5f));
-        fordSign=TrailSignal.Create("Crocodile ford sign",material,root,V(7.5f,0,FordZ-1.3f));
+        turtleSign=TrailSignal.Create("Turtle crossing sign",material,root,V(TurtleCreek.Mid,0,TurtleCreek.z+1.5f));
+        fordSign=TrailSignal.Create("Crocodile ford sign",material,root,V(Ford.Mid,0,Ford.z-1.45f));
         fordSign.Show(true);
-        TrailSignal.Create("Dry root sign",material,root,V(7.5f,0,RootZ+1.4f)).Show(true);
+        TrailSignal.Create("Dry root sign",material,root,V(RootCreek.Mid,0,RootCreek.z+1.4f)).Show(true);
         var map = new DioramaMesh();
-        map.Block(V(8,-.91f,0),V(72,.4f,54),Ink("3D9A92"));
-        Bank(map,-4,WestEdge);
-        Bank(map,EastEdge,21);
-        // A broad, dry mangrove root gives the player a permanent alternative crossing.
-        map.Block(V(7.5f,-.14f,RootZ),V(5.4f,.28f,2.8f),Bark);
-        for(int i=0;i<5;i++)
-            map.Beam(V(4.8f,-.08f,RootZ-1.05f+i*.52f),V(10.2f,-.08f,RootZ-1.02f+i*.52f),.15f,Ink("BC9368"));
-        map.Block(V(7.5f,-.14f,FordZ),V(5.2f,.16f,2.2f),Ink("8AC6A7"));
-        for(int i=0;i<5;i++)
-            map.Oval(V(5.5f+i,-.07f,FordZ+((i%2)-.5f)*.6f),V(.39f,.09f,.3f),Ink("B4B698"));
-        for(int i=0;i<2;i++)
+        var water=new DioramaMesh();
+        water.Block(V(18,-.91f,0),V(280,.4f,240),Ink("3D9A92"));
+        water.Finish("Mangrove creek water",Resources.Load<Material>("CreekWater"),root);
+        MangroveTerrain.Build(map);
+
+        // Interlocking tree roots rise gently in the middle and run into the toes of both banks.
+        for(int rootIndex=-3;rootIndex<=3;rootIndex++)
         {
-            float x=i==0 ? WestEdge-.5f : EastEdge+.5f;
-            map.Beam(V(x,0,FordZ-1.3f),V(x,1.18f,FordZ-1.3f),.09f,Bark);
-            map.Oval(V(x,1.26f,FordZ-1.3f),V(.22f,.27f,.22f),Gold);
+            Vector3 last=Vector3.zero;
+            for(int k=0;k<=8;k++)
+            {
+                float t=k/8f;
+                float x=Mathf.Lerp(RootCreek.west-.4f,RootCreek.east+.4f,t);
+                float z=RootCreek.z+rootIndex*.365f+.11f*Mathf.Sin(t*Mathf.PI*2+rootIndex)*Mathf.Sin(t*Mathf.PI);
+                Vector3 node=V(x,RootHeight(x)-.195f,z);
+                if(k>0) map.Beam(last,node,.228f,rootIndex%2==0?Bark:Ink("AA7951"),9);
+                last=node;
+            }
         }
-        for(int i=0;i<6;i++)
+        for(int i=0;i<7;i++)
         {
-            float x = i%2==0 ? -3.8f : 20.8f;
-            Tree(map,V(x,0,-9.8f+(i/2)*9.8f),i);
+            float x=Ford.west+.42f+i*.68f,z=Ford.z+.54f*Mathf.Sin(i*2.5f);
+            map.Oval(Ground(x,z)-Vector3.up*.04f,V(.39f,.12f,.25f+.08f*(i%2)),Ink("ADA17E"),0,9);
         }
-        // The lantern tree marks the delivery bank from all three crossings.
-        Vector3 lanternTree=V(-1.8f,0,2.4f);
-        Tree(map,lanternTree,7);
+        foreach(var creek in Creeks)
+        {
+            foreach(float edge in new[]{creek.west-.85f,creek.east+.85f})
+            {
+                Vector3 ground=Ground(edge,creek.z);
+                map.Oval(ground+Vector3.up*.015f,V(.71f,.105f,.84f),Ink("C3B589"),0,10);
+            }
+        }
+        foreach(float x in new[]{Ford.west-.62f,Ford.east+.48f})
+        {
+            Vector3 foot=Ground(x,Ford.z-1.3f);
+            map.Beam(foot,foot+V(0,1.18f,0),.09f,Bark);
+            map.Oval(foot+V(0,1.26f,0),V(.22f,.27f,.22f),Gold);
+        }
+
+        // Irregular groves frame the open creek mouths and leave the landings visible.
+        foreach(Vector2 spot in new[]{new Vector2(-1.7f,-7.2f),new Vector2(.4f,-8.4f),
+            new Vector2(10.9f,-6.9f),new Vector2(12.7f,-7.6f),new Vector2(9.5f,8.2f),
+            new Vector2(22.2f,7.5f),new Vector2(24.7f,6.6f),new Vector2(35.5f,-7.3f),
+            new Vector2(37.1f,-6.9f),new Vector2(34.6f,8.15f)})
+            MangroveForest.Tree(map,Ground(spot.x,spot.y),Mathf.RoundToInt(spot.x*3+spot.y));
+        Vector3 lanternTree=Ground(-1.8f,2.4f);
+        MangroveForest.Tree(map,lanternTree,7);
         map.Beam(lanternTree+V(0,2,0),lanternTree+V(1.9f,2.8f,0),.16f,Bark);
         map.Beam(lanternTree+V(1.6f,2.65f,0),lanternTree+V(1.6f,2.2f,0),.04f,Bark);
         map.Oval(lanternTree+V(1.6f,1.96f,0),V(.3f,.38f,.3f),Cream);
-        for(int i=0;i<6;i++)
-            map.Block(V(0,.03f,-1.25f+i*.5f),V(3.2f,.06f,.45f),Ink("B88052"));
-        foreach(var site in Sites)
-        {
-            map.Disc(site+Vector3.up*.04f,V(.95f,.05f,.95f),Gold);
-            map.Disc(site+Vector3.up*.10f,V(.7f,.04f,.7f),Bark);
-        }
-        map.Finish("Mangrove banks and dry root crossing",material,root);
-
-        var animal = new DioramaMesh();
-        animal.Oval(V(0,-.29f,0),V(3.15f,.38f,1.85f),Shell);
-        animal.Block(V(0,-.09f,0),V(5.15f,.18f,2.4f),Moss);
-        for(int i=-2;i<=2;i++)
-            animal.Block(V(i*.9f,.012f,0),V(.76f,.035f,1.65f),Shell);
-        animal.Oval(V(0,-.06f,-1.96f),V(.71f,.42f,.76f),Moss);
-        foreach(int side in new[]{-1,1})
-        {
-            animal.Oval(V(side*.38f,.2f,-2.34f),V(.14f,.14f,.13f),Cream);
-            animal.Oval(V(side*.39f,.23f,-2.44f),V(.08f,.09f,.07f),Shell);
-            foreach(int end in new[]{-1,1})
-                animal.Oval(V(side*2,-.36f,end*1.44f),V(.6f,.19f,.7f),Leaf);
-        }
-        turtle = animal.Finish("Giant river turtle",material,root);
-        turtle.localPosition=V(7.5f,-.7f,4f);
-
-        var reptile = new DioramaMesh();
-        reptile.Oval(V(0,.16f,0),V(.55f,.31f,1.3f),Leaf);
-        reptile.Block(V(0,.22f,.98f),V(.82f,.36f,1.23f),Moss);
-        reptile.Beam(V(0,.2f,-.7f),V(.31f,.11f,-2.1f),.19f,Leaf);
-        foreach(int side in new[]{-1,1})
-            reptile.Oval(V(side*.24f,.45f,.68f),V(.13f,.14f,.13f),Gold);
-        croc=reptile.Finish("Mud crocodile",material,root);
-        croc.localPosition=V(7.5f,0,FordZ-4);
+        MangroveTerrain.Backdrop(map);
+        MangroveUnderstory.Build(map);
+        MangroveWildlife.BuildHabitats(map,Sites[1],Sites[2]);
+        map.Finish("Mangrove banks and dry root crossing",Resources.Load<Material>("BiomeGround"),root);
+        turtle=MangroveAnimals.Turtle(material,root);
+        turtle.localPosition=V(TurtleCreek.Mid,.08f-.7f,TurtleCreek.z+4);
+        croc=MangroveAnimals.Crocodile(material,root);
+        croc.localPosition=V(Ford.west+1.25f,-.62f,Ford.z-3.5f);
+        croc.localRotation=Quaternion.Euler(0,90,0);
 
         for(int i=0;i<reeds.Length;i++)
         {
@@ -88,76 +103,74 @@ internal sealed class MangroveTrail : ExpeditionMap
             for(int j=0;j<5;j++)
                 reed.Beam(V(j*.11f,0,0),V(j*.13f,.8f+.12f*(j%3),.18f),.055f,Leaf);
             reeds[i]=reed.Finish("Crocodile reeds",material,root);
-            reeds[i].localPosition=V(6.6f+i*1.45f,0,FordZ-3.2f);
+            reeds[i].localPosition=V(Ford.west+.9f,-.69f,Ford.z-1.25f+i*2.4f);
         }
         var lane=new DioramaMesh();
         for(int i=0;i<7;i++)
         {
-            Vector3 tip=V(0,.07f,-2.8f+i);
+            float along=-2.8f+i;
+            Vector3 tip=V(0,Mathf.Max(-.71f,MangroveTerrain.Height(Ford.Mid+along,Ford.z))+.14f,along);
             lane.Beam(tip+V(-.46f,0,-.35f),tip,.06f,Cream);
             lane.Beam(tip+V(.46f,0,-.35f),tip,.06f,Cream);
         }
         warning=lane.Finish("Crocodile lunge markings",material,root);
-        warning.localPosition=V(7.5f,0,FordZ);
+        warning.localPosition=V(Ford.Mid,0,Ford.z);
+        warning.localRotation=Quaternion.Euler(0,90,0);
         warning.gameObject.SetActive(false);
-        var bird=new DioramaMesh();
-        bird.Beam(Vector3.zero,V(0,1.15f,0),.09f,Bark);
-        bird.Oval(V(0,1.4f,0),V(.23f,.32f,.23f),Ink("398C9F"));
-        bird.Oval(V(0,1.67f,.05f),V(.23f,.23f,.24f),Ink("4383A8"));
-        bird.Beam(V(0,1.67f,.18f),V(0,1.66f,.51f),.06f,Gold);
-        wildlife[0]=bird.Finish("Kingfisher perch",material,root);
-        var otter=new DioramaMesh();
-        otter.Oval(V(0,.34f,0),V(.34f,.4f,.64f),Bark);
-        otter.Oval(V(0,.65f,.39f),V(.34f,.34f,.32f),Bark);
-        otter.Oval(V(0,.56f,.65f),V(.22f,.13f,.15f),Cream);
-        otter.Beam(V(0,.22f,-.36f),V(.23f,.1f,-1.08f),.12f,Bark);
-        foreach(int side in new[]{-1,1})
-            otter.Oval(V(side*.2f,.73f,.63f),V(.05f,.05f,.05f),Shell);
-        wildlife[1]=otter.Finish("River otter",material,root);
-        var baby=new DioramaMesh();
-        baby.Oval(V(0,.2f,0),V(.43f,.24f,.5f),Shell);
-        baby.Oval(V(0,.21f,.48f),V(.2f,.18f,.22f),Moss);
-        foreach(int side in new[]{-1,1})
-            foreach(int end in new[]{-1,1})
-                baby.Oval(V(side*.37f,.08f,end*.24f),V(.18f,.08f,.12f),Moss);
-        wildlife[2]=baby.Finish("River turtle hatchling",material,root);
-        for(int i=0;i<wildlife.Length;i++)
-            wildlife[i].localPosition=V(-1.5f+i*1.5f,0,1.65f);
+        wildlife=new MangroveWildlife(material,root,Sites[0],Sites[1]);
+        grove=new MangroveBeaconGrove(material,root,Sites);
         ShowProgress(0);
     }
 
-    static void Bank(DioramaMesh map,float left,float right)
-    {
-        float mid=(left+right)*.5f;
-        map.Block(V(mid,-.45f,0),V(right-left,.8f,20),Bark);
-        map.Block(V(mid,-.07f,0),V(right-left,.14f,20),Ink("A4B465"));
-    }
+    static Vector3 Ground(float x,float z)=>V(x,MangroveTerrain.Height(x,z),z);
+    static float RootHeight(float x)=>.06f+.19f*Mathf.Sin(Mathf.InverseLerp(RootCreek.west,RootCreek.east,x)*Mathf.PI);
 
-    static void Tree(DioramaMesh map,Vector3 foot,int seed)
+    public override bool IsChaseSheltered(Vector3 position,int stage)
     {
-        Vector3 crown=foot+V(0,2.9f,0);
-        map.Beam(foot,crown,.28f,Bark);
-        for(int i=0;i<4;i++)
-        {
-            var rotation=Quaternion.Euler(0,seed*27+i*90,0);
-            map.Beam(foot+Vector3.up,foot+rotation*V(1.3f,-.24f,.3f),.13f,Bark);
-            map.Oval(crown+rotation*V(.75f,0,0),V(1.23f,.79f,1.13f),i%2==0?Leaf:Moss);
-        }
+        bool AtLanding(Creek creek)=>position.x>=creek.west-2 && position.x<=creek.east+2 &&
+            Mathf.Abs(position.z-creek.z)<=creek.halfWidth+1.4f;
+        return AtLanding(TurtleCreek) || stage==2 && AtLanding(Ford);
     }
 
     public override Vector3 Pickup(int stage)=>Sites[Mathf.Clamp(stage,0,Sites.Length-1)];
     public override Vector3 Goal(int stage)=>Vector3.zero;
     public override void ShowProgress(int count)
     {
-        for(int i=0;i<wildlife.Length;i++) wildlife[i].gameObject.SetActive(i<count);
+        wildlife.ShowProgress(count);
+        grove.ShowProgress(count);
+    }
+
+    public static Vector3 Waypoint(Vector3 from,Vector3 target)
+    {
+        bool eastbound=target.x>from.x;
+        for(int i=0;i<Creeks.Length;i++)
+        {
+            Creek creek=Creeks[eastbound?i:Creeks.Length-1-i];
+            if(eastbound ? from.x>=creek.east || target.x<=creek.west :
+                           from.x<=creek.west || target.x>=creek.east) continue;
+            float entry=eastbound?creek.west-.55f:creek.east+.55f;
+            float exit=eastbound?creek.east+.55f:creek.west-.55f;
+            if(!creek.Between(from) && Mathf.Abs(from.z-creek.z)>creek.halfWidth*.6f)
+                return V(entry,0,creek.z);
+            return V(exit,0,creek.z);
+        }
+        return target;
     }
 
     bool Walkable(Vector3 p)
     {
-        if(p.x < -4 || p.x > 21 || Mathf.Abs(p.z)>10) return false;
-        return p.x<=WestEdge || p.x>=EastEdge || Mathf.Abs(p.z-RootZ)<=1.33f ||
-               Mathf.Abs(p.z-FordZ)<=1.05f ||
-               (shellOpen && Mathf.Abs(p.z)<=ShellWidth);
+        if(encounterStarted && strikeClock<WarningTime && TouchesCrocodile(p)) return false;
+        foreach(var creek in Creeks)
+            if(creek.Between(p) && Mathf.Abs(p.z-creek.z)<=creek.halfWidth)
+                return creek.west!=TurtleCreek.west || shellOpen;
+        return MangroveTerrain.OnBank(p.x,p.z);
+    }
+
+    bool TouchesCrocodile(Vector3 pos)
+    {
+        Vector3 offset=pos-croc.localPosition;
+        // The east-facing snout extends farther than the body. Include the runner's radius.
+        return Ford.Between(pos) && offset.x> -1.48f && offset.x<1.84f && Mathf.Abs(offset.z)<=1.06f;
     }
 
     public override Vector3 Move(Vector3 from,Vector3 delta)
@@ -172,36 +185,62 @@ internal sealed class MangroveTrail : ExpeditionMap
             Vector3 z=from+V(0,0,step.z);
             if(Walkable(z)) from=z;
         }
+        from.y=MangroveTerrain.Height(from.x,from.z);
+        if(RootCreek.Between(from) && Mathf.Abs(from.z-RootCreek.z)<=RootCreek.halfWidth)
+            from.y=RootHeight(from.x);
+        if(TurtleCreek.Between(from) && Mathf.Abs(from.z-TurtleCreek.z)<=TurtleCreek.halfWidth)
+        {
+            float u=(from.x-TurtleCreek.Mid)/3.18f,v=(from.z-TurtleCreek.z)/2.07f;
+            from.y=.08f-.32f+.38f*(1-u*u-v*v)+.03f;
+        }
         return from;
     }
 
     public override bool Tick(float dt,Vector3 pos,int stage,bool carrying)
     {
-        bool aboard=pos.x>WestEdge && pos.x<EastEdge && Mathf.Abs(pos.z)<=ShellWidth;
+        wildlife.Tick(dt,pos,stage,carrying);
+        grove.Tick(dt,pos);
+        bool aboard=TurtleCreek.Between(pos) && Mathf.Abs(pos.z-TurtleCreek.z)<=TurtleCreek.halfWidth;
         if(!aboard) turtleClock=Mathf.Repeat(turtleClock+dt,11f);
         shellOpen=turtleClock<6f || aboard;
-        turtleSign.Show(shellOpen && (aboard || turtleClock<5.4f));
+        turtleSign.Show(shellOpen);
         float dive=shellOpen?0:Mathf.Sin((turtleClock-6f)*Mathf.PI/5f);
-        turtle.localPosition=V(7.5f,-.7f*dive,4f*dive);
-        bool active=stage>=1 && carrying;
-        strikeClock=active?Mathf.Repeat(strikeClock+dt,7f):0;
-        fordSign.Show(!active || strikeClock>=3f);
-        warning.gameObject.SetActive(active && strikeClock<2f);
+        turtle.localPosition=V(TurtleCreek.Mid,.08f-.7f*dive,TurtleCreek.z+4f*dive);
+
+        // Start the first warning at the landing so time spent fetching the egg cannot skip it.
+        if(!carrying || stage!=2 || pos.x<=Ford.west) encounterStarted=false;
+        else if(pos.x<=Ford.east+2.5f && Mathf.Abs(pos.z-Ford.z)<=3) encounterStarted=true;
+        strikeClock=encounterStarted?Mathf.Repeat(strikeClock+dt,StrikePeriod):0;
+        bool winding=encounterStarted && strikeClock<WarningTime;
+        bool lunging=encounterStarted && !winding && strikeClock<WarningTime+LungeTime;
+        fordSign.Show(!winding && !lunging);
+        warning.gameObject.SetActive(winding || lunging);
         for(int i=0;i<reeds.Length;i++)
         {
-            float lean=active && strikeClock<2 ? 24f+8f*Mathf.Sin(strikeClock*14) : 0;
+            float lean=winding ? 24f+8f*Mathf.Sin(strikeClock*14) : 0;
             reeds[i].localRotation=Quaternion.Euler(0,0,i==0?lean:-lean);
         }
-        float travel=strikeClock<2?0:strikeClock<3?strikeClock-2:1-Mathf.Clamp01((strikeClock-3)/3f);
-        croc.localPosition=V(7.5f,0,FordZ+Mathf.Lerp(-4,4,travel));
-        return active && strikeClock>=2 && strikeClock<3 &&
-               Mathf.Abs(pos.x-7.5f)<.9f && Mathf.Abs(pos.z-croc.localPosition.z)<1.3f;
+        float strikeX=Ford.west+1.25f;
+        float across=Mathf.Clamp01((strikeClock-WarningTime)/LungeTime);
+        Vector3 coiled=V(strikeX,-.58f,Ford.z);
+        Vector3 farEnd=V(Ford.east-1.25f,-.58f,Ford.z);
+        Vector3 reedBed=coiled+V(0,0,-3.5f);
+        if(!encounterStarted) croc.localPosition=reedBed;
+        else if(winding) croc.localPosition=Vector3.Lerp(reedBed,coiled,Mathf.Clamp01(strikeClock/.4f));
+        else if(lunging) croc.localPosition=Vector3.Lerp(coiled,farEnd,across);
+        else croc.localPosition=Vector3.Lerp(farEnd,reedBed,Mathf.Clamp01((strikeClock-WarningTime-LungeTime)/1.7f));
+        return lunging && TouchesCrocodile(pos);
     }
 
     public override string Hint(int stage,bool carrying)
     {
-        if(carrying && stage>=1) return "Dodge the crocodile's marked lane and return to the dock.";
-        return carrying ? "Cross the turtle or take the high root back to the dock." :
-                          "Cross the resting turtle, wade the pale ford, or take the high root.";
+        if(carrying && stage==2) return "Wait for footprints at the reeds. Bring the egg home.";
+        if(carrying) return "Follow the arrow back to the lantern tree.";
+        return stage switch
+        {
+            0=>"Cross the dry root. Find the kingfisher feather.",
+            1=>"Wait for the turtle. Cross its shell to find the otter shell.",
+            _=>"Wade through the reeds to find the turtle egg."
+        };
     }
 }

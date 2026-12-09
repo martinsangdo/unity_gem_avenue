@@ -7,6 +7,14 @@ using UnityEngine;
 public static class RaidSmokeTest
 {
     const string Key="Sunegg.RunSmokeTest";
+    const string HalfSpeedKey="Sunegg.RunHalfSpeedTest";
+
+    public static void RunHalfSpeed()
+    {
+        SessionState.SetBool(HalfSpeedKey,true);
+        Run();
+    }
+
     public static void Run()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/EggRaid.unity");
@@ -24,6 +32,28 @@ public static class RaidSmokeTest
         try
         {
             var raid=UnityEngine.Object.FindFirstObjectByType<EggRaid>();
+            if(SessionState.GetBool(HalfSpeedKey,false))
+            {
+                SessionState.SetBool(HalfSpeedKey,false);
+                try
+                {
+                    HarborHalfSpeed.Run(raid);
+                    TidalHalfSpeed.Run(raid);
+                }
+                finally
+                {
+                    if(Application.isBatchMode)
+                    {
+                        const BindingFlags flagsForCleanup=BindingFlags.Instance|BindingFlags.NonPublic;
+                        typeof(EggRaid).GetField("ready",flagsForCleanup).SetValue(raid,false);
+                        PlayerPrefs.DeleteKey((string)typeof(EggRaid).GetField("saveKey",flagsForCleanup).GetValue(raid));
+                        PlayerPrefs.Save();
+                    }
+                }
+                Debug.Log("HALF-SPEED PASSED: all four harbor eggs and all four island treasures");
+                EditorApplication.Exit(0);
+                return;
+            }
             var runner=GameObject.Find("Raider").transform;
             var guard=GameObject.Find("Nest guard").transform;
             const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
@@ -126,7 +156,7 @@ public static class RaidSmokeTest
                 float before=Vector3.Distance(sentinel.position,runner.position);
                 Tick(.1f);
                 float moved=before-Vector3.Distance(sentinel.position,runner.position);
-                if(Mathf.Abs(moved-(name=="Jade"?.35f:.40f))>.01f) throw new Exception("Wrong guard speed: "+name);
+                if(Mathf.Abs(moved-(name=="Jade"?.35f:.265f))>.01f) throw new Exception("Wrong guard speed: "+name);
                 // A half-second steering pause followed by a sustained escape at starting speed.
                 Tick(.5f);
                 bool chasedBeyondTwelve=false;
@@ -399,55 +429,241 @@ public static class RaidSmokeTest
             var region=typeof(EggRaid).GetField("expeditionLevel",flags);
             var bank=typeof(EggRaid).GetField("deliveries",flags);
             var hasParcel=typeof(EggRaid).GetField("holdingParcel",flags);
+            var pursuitField=typeof(EggRaid).GetField("pursuer",flags);
+            Transform ActivePursuer()
+            {
+                var encounter=pursuitField.GetValue(raid);
+                if(encounter==null) return null;
+                var actor=(Transform)encounter.GetType().GetProperty("Actor").GetValue(encounter);
+                return actor && actor.gameObject.activeInHierarchy ? actor : null;
+            }
+            var regionalAnimals=new System.Collections.Generic.HashSet<string>();
+            void ExpectGroveLanterns(int deliveries)
+            {
+                var grove=(Transform)typeof(EggRaid).GetField("trailRoot",flags).GetValue(raid);
+                if(!grove || !grove.gameObject.activeInHierarchy) throw new Exception("Missing active mangrove map");
+                var objects=grove.GetComponentsInChildren<Transform>(true);
+                string[] names={"Feather lantern lit","Shell lantern lit","Hatchling lantern lit"};
+                for(int i=0;i<names.Length;i++)
+                {
+                    var lamp=Array.Find(objects,t=>t.name==names[i]);
+                    if(!lamp || lamp.gameObject.activeInHierarchy!=(i<deliveries))
+                        throw new Exception($"Wrong lamp '{names[i]}' after {deliveries} deliveries");
+                }
+            }
+            Transform previousAnimal=null;
             Choose(raid,"Route5");
             if((int)region.GetValue(raid)!=0) throw new Exception("Caldera opened early");
             for(int level=3;level<=5;level++)
             {
                 Choose(raid,"Route"+level);
+                if(previousAnimal && previousAnimal.gameObject.activeInHierarchy || ActivePursuer())
+                    throw new Exception("A chase remained active after arrival in region "+level);
                 if((int)region.GetValue(raid)!=level) throw new Exception("Ferry failed to reach level "+level);
                 var trail=typeof(EggRaid).GetField("trail",flags).GetValue(raid);
                 var map=trail.GetType();
                 Vector3 Site(string method,int stage)=>(Vector3)map.GetMethod(method).Invoke(trail,new object[]{stage});
                 void TrailTick(float dt)=>stepTrail.Invoke(raid,new object[]{dt});
+                var move=map.GetMethod("Move");
+                var bearing=typeof(EggRaid).GetMethod("GuideBearingTarget",flags);
+                bool sawFordWarning=false, sawFordOpen=false;
+                Vector3 TrailMove(Vector3 from,Vector3 delta)=>(Vector3)move.Invoke(trail,new object[]{from,delta});
+                void WalkMangrove(Vector3 target,Func<bool> arrived,bool forceCapture=false,float stick=1f,int returnStage=0)
+                {
+                    const float dt=.04f;
+                    int waited=0, cleared=0;
+                    float nearest=float.PositiveInfinity;
+                    bool sheltered=false;
+                    float sampleRemaining=0;
+                    var shelterTest=map.GetMethod("IsChaseSheltered");
+                    for(int frame=0;frame<1800 && !arrived();frame++)
+                    {
+                        Vector3 p=runner.position;
+                        Vector3 next=(Vector3)bearing.Invoke(raid,new object[]{target});
+                        if(forceCapture && p.x<=32.2f && p.x>=27 && Mathf.Abs(p.z-4)<2)
+                            next=new Vector3(29.5f,0,4);
+                        bool wait=false;
+                        foreach(var gate in new[]{(15f,20f,-3f,"Turtle crossing sign"),(27f,32f,4f,"Crocodile ford sign")})
+                        {
+                            bool entering=next.x>p.x && p.x<=gate.Item1 && p.x>=gate.Item1-.6f ||
+                                          next.x<p.x && p.x>=gate.Item2 && p.x<=gate.Item2+.6f;
+                            if(entering && Mathf.Abs(p.z-gate.Item3)<1.5f && !(forceCapture && gate.Item1==27f))
+                            {
+                                bool stop=GameObject.Find(gate.Item4).transform.Find("Wait hand").gameObject.activeInHierarchy;
+                                ExpectCrossing(gate.Item4,!stop);
+                                if(gate.Item1==27f && (bool)hasParcel.GetValue(raid))
+                                {
+                                    sawFordWarning|=stop;
+                                    sawFordOpen|=!stop;
+                                }
+                                if(returnStage>0 && next.x<p.x)
+                                {
+                                    int bit=gate.Item1==15f?1:2;
+                                    // Stay on the bank through a red hand, then take the next opening.
+                                    if(stop) waited|=bit;
+                                    wait|=(waited&bit)==0;
+                                }
+                                wait|=stop;
+                            }
+                        }
+                        if(!wait)
+                            runner.position=TrailMove(p,Vector3.ClampMagnitude(next-p,5.4f*stick*dt));
+                        TrailTick(dt);
+                        if(returnStage>0 && !arrived())
+                        {
+                            var bird=ActivePursuer();
+                            if(!bird || !(bool)hasParcel.GetValue(raid))
+                                throw new Exception($"Lost parcel on half-stick mangrove return {returnStage+1} near {p}");
+                            bool safe=(bool)shelterTest.Invoke(trail,new object[]{runner.position,returnStage});
+                            if(sheltered && !safe)
+                            {
+                                cleared|=runner.position.x<15?1:2;
+                                sampleRemaining=2f;
+                            }
+                            sheltered=safe;
+                            if(sampleRemaining>0)
+                            {
+                                Vector3 offset=bird.position-runner.position;
+                                offset.y=0;
+                                nearest=Mathf.Min(nearest,offset.magnitude);
+                                sampleRemaining-=dt;
+                            }
+                        }
+                    }
+                    if(returnStage>0)
+                    {
+                        int expected=returnStage==1?1:3;
+                        if(waited!=expected || cleared!=expected || nearest<1.5f)
+                            throw new Exception($"Half-stick return {returnStage+1}: waits {waited}, exits {cleared}, clearance {nearest:F2}");
+                        Debug.Log($"MANGROVE HALF-STICK return {returnStage+1}: waited and exited crossings {cleared}, minimum post-shelter gap {nearest:F2}");
+                    }
+                    if(!arrived()) throw new Exception("Mangrove guide stalled at "+runner.position+" on the way to "+target);
+                }
                 if(level==3)
                 {
-                    Vector3 Move(Vector3 from,Vector3 delta)=>(Vector3)map.GetMethod("Move").Invoke(trail,new object[]{from,delta});
-                    void AdvanceTurtle(float dt,Vector3 pos)=>map.GetMethod("Tick").Invoke(trail,new object[]{dt,pos,0,false});
-                    var bankEdge=new Vector3(5,0,0);
-                    if(Move(bankEdge,Vector3.right*6).x>5) throw new Exception("Crossed open water before turtle arrived");
+                    ExpectGroveLanterns(0);
+                    var groveRoot=(Transform)typeof(EggRaid).GetField("trailRoot",flags).GetValue(raid);
+                    var water=groveRoot.Find("Mangrove creek water").GetComponent<Renderer>().sharedMaterial;
+                    var land=groveRoot.Find("Mangrove banks and dry root crossing").GetComponent<Renderer>().sharedMaterial;
+                    if(water==land || !water.IsKeywordEnabled("MANGROVE_WATER") ||
+                        !land.IsKeywordEnabled("BIOME_GROUND") || land.IsKeywordEnabled("MANGROVE_WATER") ||
+                        water.renderQueue>=land.renderQueue)
+                        throw new Exception("Mangrove water and dry land must draw with separate shader variants");
+                    var terrain=map.Assembly.GetType("MangroveTerrain");
+                    var height=terrain.GetMethod("Height");
+                    // These points lie inside separate rolling banks, between their flat exhibit beds.
+                    foreach(var ground in new[]{new Vector3(1.75f,0,6.25f),new Vector3(11.35f,0,-3.7f),new Vector3(23.6f,0,3.2f)})
+                    {
+                        Vector3 where=TrailMove(ground-Vector3.right*.2f,Vector3.right*.2f);
+                        float surface=(float)height.Invoke(null,new object[]{ground.x,ground.z});
+                        if(surface<.1f || Mathf.Abs(where.y-surface)>.035f ||
+                            Mathf.Abs(where.x-ground.x)>.01f || Mathf.Abs(where.z-ground.z)>.01f)
+                            throw new Exception($"Courier at {where} failed to follow mangrove bank at {ground}, height {surface}");
+                    }
+                    if(Mathf.Abs(TrailMove(Vector3.zero,Vector3.zero).y-runner.position.y)>.12f)
+                        throw new Exception("Mangrove arrival dock and walking surface disagree");
+                    foreach(var creek in new[]{(4f,8f),(15f,20f),(27f,32f)})
+                    {
+                        foreach(float z in new[]{-7f,7f})
+                        {
+                            Vector3 near=new Vector3(creek.Item1-1.5f,0,z);
+                            Vector3 far=TrailMove(near,Vector3.right*(creek.Item2+1.5f-near.x));
+                            if(far.x>=(creek.Item1+creek.Item2)*.5f)
+                                throw new Exception("Crossed a creek away from its landing at "+far);
+                        }
+                    }
+                    foreach(var edge in new[]{(4f,8f),(15f,20f),(27f,32f)})
+                    {
+                        foreach(int sign in new[]{-1,1})
+                        {
+                            var p=new Vector3(sign>0?edge.Item1:edge.Item2,0,0);
+                            for(int i=0;i<50;i++) p=TrailMove(p,sign*Vector3.right*.2f);
+                            if(sign>0?p.x>edge.Item1+.05f:p.x<edge.Item2-.05f)
+                                throw new Exception("Walked into open mangrove water at "+p);
+                        }
+                    }
+                    ExpectCrossing("Dry root sign",true);
                     ExpectCrossing("Turtle crossing sign",false);
-                    AdvanceTurtle(2.6f,bankEdge);
+                    var turtleEdge=new Vector3(15,0,-3);
+                    if(TrailMove(turtleEdge,Vector3.right*.4f).x>15.01f) throw new Exception("Stepped onto submerged turtle");
+                    TrailTick(2.6f);
                     ExpectCrossing("Turtle crossing sign",true);
-                    var onShell=Move(bankEdge,Vector3.right*2.5f);
-                    AdvanceTurtle(7,onShell);
-                    if(onShell.x<7 || Move(onShell,Vector3.right*4).x<10) throw new Exception("Turtle left before crossing finished");
-                    AdvanceTurtle(7,Vector3.zero);
-                    foreach(float z in new[]{8f,-5f})
-                        if(Move(new Vector3(11,0,z),Vector3.left*7).x>5) throw new Exception("Alternative crossing blocked");
+                    var onShell=TrailMove(turtleEdge,Vector3.right);
+                    map.GetMethod("Tick").Invoke(trail,new object[]{7f,onShell,0,false});
+                    ExpectCrossing("Turtle crossing sign",true);
+                    if(TrailMove(onShell,Vector3.right).x<16.9f) throw new Exception("Turtle dived with courier aboard");
                 }
                 for(int stage=0;stage<3;stage++)
                 {
                     string pickupIcon=level==3 && stage==0 ? "Feather" : level==3 && stage==1 ? "Shell" : "Egg";
                     ExpectGuide(pickupIcon,Site("Pickup",stage));
-                    runner.position=Site("Pickup",stage);
-                    TrailTick(.02f);
-                    if(!(bool)hasParcel.GetValue(raid)) throw new Exception("Missing parcel "+level+"/"+stage);
-                    ExpectGuide("Home",Site("Goal",stage));
-                    if(level==3 && stage==1)
+                    if(level==3)
+                        WalkMangrove(Site("Pickup",stage),()=>(bool)hasParcel.GetValue(raid));
+                    else
                     {
-                        TrailTick(.1f);
-                        ExpectCrossing("Crocodile ford sign",false);
-                        ExpectCrossing("Dry root sign",true);
-                        TrailTick(3.1f);
-                        ExpectCrossing("Crocodile ford sign",true);
+                        runner.position=Site("Pickup",stage);
+                        TrailTick(.02f);
+                    }
+                    if(!(bool)hasParcel.GetValue(raid)) throw new Exception("Missing parcel "+level+"/"+stage);
+                    var animalActor=ActivePursuer();
+                    if(!animalActor || stage==0 && !regionalAnimals.Add(animalActor.name))
+                        throw new Exception("Missing regional pursuer on pickup "+level+"/"+stage);
+                    previousAnimal=animalActor;
+                    ExpectGuide("Home",Site("Goal",stage));
+                    if(level==3 && stage==2)
+                    {
+                        WalkMangrove(Site("Goal",stage),()=>!(bool)hasParcel.GetValue(raid),true);
+                        if(runner.position!=Site("Goal",1) || ((int[])bank.GetValue(raid))[0]!=2)
+                            throw new Exception("Mangrove ford capture failed to keep the previous delivery");
+                        ExpectGroveLanterns(2);
+                        ExpectGuide("Egg",Site("Pickup",stage));
+                        WalkMangrove(Site("Pickup",stage),()=>(bool)hasParcel.GetValue(raid));
                     }
                     if(level>=4 && stage==0)
                     {
                         string sign=level==4?"Wind crossing sign":"Steam crossing sign";
-                        TrailTick(2.65f);
+                        // Advance only the crossing clock for these phase-specific sign checks.
+                        map.GetMethod("Tick").Invoke(trail,new object[]{2.65f,runner.position,stage,true});
                         ExpectCrossing(sign,false);
-                        TrailTick(3.1f);
+                        map.GetMethod("Tick").Invoke(trail,new object[]{3.1f,runner.position,stage,true});
                         ExpectCrossing(sign,true);
+                    }
+                    if(stage==1)
+                    {
+                        Vector3 safe=level==3 ? new Vector3(20.5f,0,-3) :
+                                     level==4 ? new Vector3(5,0,0) : new Vector3(19.5f,0,-1.25f);
+                        var sheltered=map.GetMethod("IsChaseSheltered");
+                        if(!(bool)sheltered.Invoke(trail,new object[]{safe,stage}))
+                            throw new Exception("Waiting place exposed to chase in level "+level);
+                        runner.position=safe;
+                        for(int i=0;i<200;i++) TrailTick(.04f);
+                        if(!(bool)hasParcel.GetValue(raid) || !ActivePursuer())
+                            throw new Exception("Lost protected cargo while waiting in level "+level);
+                        runner.position=Site("Pickup",stage);
+                        if(level==5) runner.position=new Vector3(16,0,0);
+                        if((bool)sheltered.Invoke(trail,new object[]{runner.position,stage}))
+                            throw new Exception("Expected unprotected test ground in level "+level);
+                        float initialSeparation=Vector3.Distance(animalActor.position,runner.position);
+                        bool closedDistance=false;
+                        for(int i=0;i<1500 && (bool)hasParcel.GetValue(raid);i++)
+                        {
+                            TrailTick(.04f);
+                            if((bool)hasParcel.GetValue(raid) && Vector3.Distance(animalActor.position,runner.position)<initialSeparation-.2f)
+                                closedDistance=true;
+                        }
+                        if(!closedDistance || (bool)hasParcel.GetValue(raid) || ActivePursuer() ||
+                            runner.position!=Site("Goal",stage-1) || ((int[])bank.GetValue(raid))[level-3]!=stage)
+                            throw new Exception("Pursuit, capture or checkpoint failed in level "+level);
+                        TrailTick(.2f);
+                        if(ActivePursuer()) throw new Exception("A pursuer targeted the empty-handed courier");
+                        if(level==3)
+                            WalkMangrove(Site("Pickup",stage),()=>(bool)hasParcel.GetValue(raid));
+                        else
+                        {
+                            runner.position=Site("Pickup",stage);
+                            TrailTick(.02f);
+                        }
+                        if(!ActivePursuer()) throw new Exception("Pursuer did not wake on retry in level "+level);
                     }
                     if(level==5 && stage==2)
                     {
@@ -460,17 +676,69 @@ public static class RaidSmokeTest
                         TrailTick(.02f);
                         if(!(bool)hasParcel.GetValue(raid)) throw new Exception("Retry pickup failed");
                     }
-                    runner.position=Site("Goal",stage);
-                    TrailTick(.02f);
+                    if(level==3)
+                    {
+                        Vector3 perch=GameObject.Find("Kingfisher").transform.position;
+                        if(stage==0 && GameObject.Find("River otter") || GameObject.Find("River turtle hatchling"))
+                            throw new Exception("Mangrove wildlife appeared early");
+                        // Follow the return route at half stick, waiting through each timed crossing.
+                        WalkMangrove(Site("Goal",stage),()=>((int[])bank.GetValue(raid))[0]==stage+1,stick:.5f,returnStage:stage);
+                        ExpectGroveLanterns(stage+1);
+                        string animal=new[]{"Kingfisher","River otter","River turtle hatchling"}[stage];
+                        if(!GameObject.Find(animal)) throw new Exception("Missing rescued mangrove animal "+animal);
+                        if(stage==0 && (GameObject.Find("Kingfisher").transform.position-perch).sqrMagnitude<1)
+                            throw new Exception("Kingfisher did not fly home with feather");
+                    }
+                    else if(stage>0)
+                    {
+                        void MoveDelta(Vector3 delta)=>runner.position=TrailMove(runner.position,delta);
+                        bool Carrying()=>(bool)hasParcel.GetValue(raid);
+                        if(level==4)
+                            ExpeditionHalfSpeedCliffs.Walk(stage,()=>runner.position,MoveDelta,TrailTick,Carrying,Site("Goal",stage));
+                        else
+                            ExpeditionHalfSpeedCaldera.Walk(stage,()=>runner.position,MoveDelta,TrailTick,Carrying,Site("Goal",stage));
+                    }
+                    else
+                    {
+                        runner.position=Site("Goal",stage);
+                        TrailTick(.02f);
+                    }
+                    if(ActivePursuer()) throw new Exception("Chase continued after delivery "+level+"/"+stage);
                     load.Invoke(restored,null);
                     if((int)region.GetValue(restored)!=level || ((int[])bank.GetValue(restored))[level-3]!=stage+1)
                         throw new Exception("Delivery checkpoint failed to restore "+level+"/"+stage);
+                }
+                if(level==3)
+                {
+                    if(!sawFordWarning || !sawFordOpen) throw new Exception("Retry did not exercise both ford signals");
+                    Debug.Log("MANGROVE WALK PASSED: guided crossings, three rescues, ford capture and retry");
                 }
                 ExpectGuide("Ferry",Vector3.zero);
                 runner.position=Vector3.zero;
                 travel.Invoke(raid,null);
             }
+            Choose(raid,"Route3");
+            ExpectGroveLanterns(3);
+            if(!runner.gameObject.activeInHierarchy || runner.position.sqrMagnitude>.15f*.15f)
+                throw new Exception("Returning to the completed mangrove misplaced the courier at the dock");
+            // Reload a pre-sculpted Level 3 save using only the progression fields that existed then.
+            string completedSave=PlayerPrefs.GetString(key);
+            var applyRegion=typeof(EggRaid).GetMethod("ApplyRegion",flags);
+            PlayerPrefs.SetString(key,"{\"pets\":8,\"counts\":[1,1,1,1,1,1,1,1],\"visitedIslands\":true,\"expeditionLevel\":3,\"deliveries\":[2,0,0]}");
+            load.Invoke(raid,null);
+            applyRegion.Invoke(raid,null);
+            ExpectGroveLanterns(2);
+            if((int)region.GetValue(raid)!=3 || ((int[])bank.GetValue(raid))[0]!=2 ||
+                runner.position!=Vector3.zero || (bool)hasParcel.GetValue(raid) || ActivePursuer())
+                throw new Exception("Older mangrove save did not resume the third delivery at the dock");
+            PlayerPrefs.SetString(key,completedSave);
+            load.Invoke(raid,null);
+            applyRegion.Invoke(raid,null);
+            travel.Invoke(raid,null);
             Choose(raid,"Route1");
+            if(ActivePursuer() || previousAnimal && previousAnimal.gameObject.activeInHierarchy)
+                throw new Exception("A pursuer travelled back to the harbor");
+            Debug.Log("EXPEDITION CHASES PASSED: every pickup, sheltered waits, pursuit, capture, retry and delivery");
             Debug.Log("EXPEDITIONS PASSED: locked ferry, three maps, nine deliveries, saved checkpoints, capture and retry");
             Debug.Log("PICTURE GUIDES PASSED: pickup, home, ferry, hazard warnings and safe crossings");
             foreach(var probe in new[]{legacy,restored})

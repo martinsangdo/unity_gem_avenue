@@ -87,6 +87,23 @@ public sealed partial class EggRaid
         Picture(new Rect(p.x-size*.5f,Screen.height-p.y-size*.5f,size,size),icon);
     }
 
+    void DrawChaseWarning(Vector3 at,float size)
+    {
+        Vector3 p=view.WorldToScreenPoint(at);
+        if(p.z<=0 || !Screen.safeArea.Contains((Vector2)p)) return;
+        float x=p.x-size*.5f, y=Screen.height-p.y-size*.5f;
+        // Draw the punctuation as shapes so the warning works with every device font.
+        void Shape(float u,float v,float w,float h,Color color,float radius)
+        {
+            GUI.DrawTexture(new Rect(x+u*size,y+v*size,w*size,h*size),Texture2D.whiteTexture,
+                ScaleMode.StretchToFill,true,0,color,0,size*radius);
+        }
+        Shape(0,0,1,1,new Color32(255,242,208,255),.27f);
+        Shape(.063f,.063f,.874f,.874f,new Color32(182,46,38,255),.21f);
+        Shape(.415f,.19f,.17f,.39f,Color.white,.065f);
+        Shape(.415f,.66f,.17f,.17f,Color.white,.085f);
+    }
+
     // Follow the switchback in either direction, including the ramps after a gust.
     static Vector3 CliffWaypoint(Vector3 p,Vector3 target)
     {
@@ -112,14 +129,7 @@ public sealed partial class EggRaid
     {
         var p=runner.position;
         if(expeditionLevel==4) return CliffWaypoint(p,target);
-        if(expeditionLevel==3 && p.x>5 && p.x<10)
-            return new Vector3(target.x>10?11:4,0,p.z>4?8:p.z< -2.5f?-5:0);
-        if(expeditionLevel==3 && ((p.x<=5 && target.x>=10) || (p.x>=10 && target.x<=5)))
-        {
-            // Follow the approach the player chooses. The hand at a timed route tells them to wait.
-            float crossing=p.z>4 ? 8 : p.z< -2.5f ? -5 : 0;
-            return new Vector3(Mathf.Abs(p.z-crossing)>1 ? (p.x<=5?4.5f:10.5f) : (p.x<=5?11:4),0,crossing);
-        }
+        if(expeditionLevel==3) return MangroveTrail.Waypoint(p,target);
         if(!atSea) return target;
         foreach(float channel in TidalChannels)
             if(Mathf.Abs(p.x-channel)<3.2f && Mathf.Abs(Mathf.Abs(p.z)-10)<1.55f)
@@ -174,8 +184,12 @@ public sealed partial class EggRaid
                 if(finds[i].gameObject.activeSelf && (runner.position-Treasures.Sites[i]).sqrMagnitude<28*28)
                     WorldPicture(Treasures.Sites[i]+Vector3.up*2.15f,TreasurePictures[i],size*.63f);
         WorldPicture(target+Vector3.up*2.15f,icon,size*.82f);
+        if(OnTrail && holdingParcel && !trail.IsChaseSheltered(runner.position,Stage))
+            DrawChaseWarning(pursuer.Actor.position+Vector3.up,size*.8f);
         if(!OnTrail && !atSea && phase==Phase.Carrying &&
             (activeTier!=CoralTier || coralAttack!=CoralAttack.Recovery))
-            WorldPicture(nests[activeTier].guard.position+Vector3.up*2.2f,GuideIcon.Danger,size*.66f);
+            DrawChaseWarning(nests[activeTier].guard.position+Vector3.up*2.2f,size*.8f);
+        if(atSea && carried>=0 && islands.ActiveAttacker is Transform attacker)
+            DrawChaseWarning(attacker.position+Vector3.up*1.25f,size*.8f);
     }
 }

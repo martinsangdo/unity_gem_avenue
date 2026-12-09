@@ -5,8 +5,8 @@ using static DioramaMesh;
 // warnings and decide hits, including the permanently open gap in the wave.
 internal sealed class CalderaTrail : ExpeditionMap
 {
-    static readonly Color Rock=Ink("514758"), Ash=Ink("937A86"), Cool=Ink("A2C7BF"),
-        Ember=Ink("FFAC54"), Gold=Ink("FFE6A0"), Dark=Ink("3C3348"), Green=Ink("64BC9B");
+    static readonly Color Ash=Ink("937A86"), Cool=Ink("A2C7BF"),
+        Ember=Ink("FFAC54"), Gold=Ink("FFE6A0"), Dark=Ink("3C3348");
     static readonly Vector3[] Nests={V(3,0,0),V(19,0,-1),V(35,0,-1)};
     static readonly Vector3[] Incubators={V(15,0,0),V(31,0,0),V(48,0,0)};
     static readonly float[] WaitingStones={5f,12.8f,19.5f,30.3f,35.4f,47.2f};
@@ -25,9 +25,7 @@ internal sealed class CalderaTrail : ExpeditionMap
     public CalderaTrail(Material material,Transform root) : base(material,root)
     {
         var terrain=new DioramaMesh();
-        terrain.Block(V(24,-1.58f,0),V(160,.5f,110),Ink("B56659"));
-        terrain.Block(V(24,-.57f,0),V(55,1.05f,HalfWidth*2+.8f),Rock);
-        terrain.Block(V(24,-.05f,0),V(55,.1f,HalfWidth*2+.8f),Ash);
+        CalderaLandscape.Build(material,root,terrain);
         for(int i=0;i<3;i++)
         {
             float x=Incubators[i].x;
@@ -42,20 +40,6 @@ internal sealed class CalderaTrail : ExpeditionMap
                 hatch.Disc(V(2+k*.95f,-.22f,.1f),V(.22f,.04f,.16f),Gold,8);
             chicks[i]=hatch.Finish("Lit incubator and hatchling",material,root);
             chicks[i].localPosition=Incubators[i]+Vector3.up*.32f;
-        }
-        // Basalt columns and ash orchard mark the trail edges without hiding crossings.
-        for(int i=0;i<24;i++)
-        {
-            float x=-3+i*2.35f;
-            int side=i%2==0?1:-1;
-            float height=.55f+(i%5)*.25f;
-            terrain.Disc(V(x,-.45f,side*(5.4f+i%3)),V(.92f,height,.88f),Rock,6);
-            if(i<7)
-            {
-                var trunk=V(x,height-.4f,side*(5.4f+i%3));
-                terrain.Beam(trunk,trunk+V(0,1,0),.12f,Dark);
-                terrain.Oval(trunk+V(0,1.05f,0),V(.72f,.62f,.64f),Ink("CB7757"),0,8);
-            }
         }
         // Waiting stones before each crossing are outside the active strip.
         foreach(float x in WaitingStones)
@@ -76,31 +60,73 @@ internal sealed class CalderaTrail : ExpeditionMap
             steam[i]=vapor.Finish("Vent steam",material,root);
             cracks[i].localPosition=steam[i].localPosition=ventCenters[i];
             var lizard=new DioramaMesh();
-            lizard.Oval(V(0,.18f,0),V(.26f,.19f,.56f),Green);
-            lizard.Oval(V(0,.24f,-.48f),V(.26f,.21f,.24f),Green);
-            lizard.Beam(V(0,.15f,.38f),V(.24f,.11f,.99f),.11f,Green);
+            Color skin=Ink("466154"), spot=Ink("DFC375");
+            lizard.Oval(V(0,.17f,0),V(.23f,.13f,.55f),skin);
+            lizard.Oval(V(0,.20f,-.49f),V(.27f,.15f,.26f),skin);
+            lizard.Beam(V(0,.15f,.40f),V(.16f,.10f,.83f),.13f,skin);
+            lizard.Beam(V(.16f,.10f,.83f),V(.40f,.07f,1.18f),.075f,skin);
+            lizard.Beam(V(.40f,.07f,1.18f),V(.48f,.05f,1.47f),.037f,skin);
             for(int side=-1;side<=1;side+=2)
             {
-                lizard.Oval(V(side*.15f,.37f,-.57f),V(.045f,.05f,.05f),Dark);
+                lizard.Oval(V(side*.17f,.28f,-.59f),V(.052f,.048f,.055f),Gold);
+                lizard.Oval(V(side*.17f,.30f,-.62f),V(.029f,.030f,.03f),Dark);
+                for(int stripe=0;stripe<4;stripe++)
+                    lizard.Oval(V(side*(.12f+.015f*Mathf.Sin(stripe)),.268f,-.32f+stripe*.19f),V(.061f,.032f,.082f),spot,0,8);
                 for(int leg=0;leg<2;leg++)
-                    lizard.Beam(V(side*.14f,.16f,leg*.48f-.22f),V(side*.42f,.07f,leg*.48f-.35f),.075f,Green);
+                {
+                    float z=leg*.58f-.31f;
+                    Vector3 knee=V(side*.35f,.10f,z-.06f),palm=V(side*.43f,.045f,z+.11f);
+                    lizard.Beam(V(side*.13f,.15f,z),knee,.070f,skin);
+                    lizard.Beam(knee,palm,.048f,skin);
+                    for(int toe=-1;toe<=1;toe++)
+                        lizard.Beam(palm,palm+V(side*(.11f+.02f*toe),0,toe*.063f),.017f,spot,5);
+                }
             }
             salamanders[i]=lizard.Finish("Ash salamander",material,root);
         }
         terrain.Finish("Ember Caldera sanctuary",material,root);
         var tortoise=new DioramaMesh();
-        tortoise.Oval(V(0,.88f,0),V(1.75f,.94f,1.23f),Rock,0,12);
-        tortoise.Disc(V(0,1.7f,0),V(.74f,.10f,.54f),Ash,6);
-        tortoise.Oval(V(0,.64f,-1.32f),V(.58f,.47f,.63f),Green);
+        Color hide=Ink("797E63"),plate=Ink("625D55"),rim=Ink("383E42");
+        tortoise.Oval(V(0,.63f,.02f),V(1.58f,.46f,1.20f),rim,0,18);
+        // Fitted shell plates follow one dome. Their beveled edges read like cooled basalt.
+        Vector3 Dome(float x,float z)=>V(1.68f*x,.58f+1.06f*Mathf.Sqrt(Mathf.Max(0,1-x*x-z*z)),1.28f*z);
+        for(int band=0;band<3;band++)
+        for(int i=0;i<12;i++)
+        {
+            float t0=i*Mathf.PI/6,t1=(i+1)*Mathf.PI/6;
+            float r0=band==0?0:band==1?.36f:.70f,r1=band==0?.36f:band==1?.70f:1;
+            Vector2 uv(float t,float r)=>new Vector2(Mathf.Cos(t)*r,Mathf.Sin(t)*r);
+            Vector2[] outline={uv(t0,r0),uv(t1,r0),uv(t1,r1),uv(t0,r1)};
+            Vector2 center=uv((t0+t1)*.5f,(r0+r1)*.5f);
+            Vector3 crown=Dome(center.x,center.y)+Vector3.up*.045f;
+            Color scute=Color.Lerp(plate,Ash,.13f+.10f*Mathf.Sin(i*2+band));
+            for(int k=0;k<4;k++)
+            {
+                Vector2 a=outline[k],b=outline[(k+1)%4];
+                if((a-b).sqrMagnitude<.00001f) continue;
+                Vector2 innerA=Vector2.Lerp(a,center,.09f),innerB=Vector2.Lerp(b,center,.09f);
+                Vector3 va=Dome(a.x,a.y),vb=Dome(b.x,b.y);
+                Vector3 ia=Dome(innerA.x,innerA.y),ib=Dome(innerB.x,innerB.y);
+                tortoise.Face(va,vb,ia,rim); tortoise.Face(vb,ib,ia,rim);
+                tortoise.Face(ia,ib,crown,scute);
+            }
+        }
+        tortoise.Oval(V(0,.62f,-1.10f),V(.37f,.36f,.57f),hide);
+        tortoise.Oval(V(0,.72f,-1.54f),V(.44f,.32f,.42f),hide);
+        tortoise.Oval(V(0,.60f,-1.79f),V(.33f,.15f,.25f),Ink("9B977D"));
         for(int side=-1;side<=1;side+=2)
         {
-            tortoise.Oval(V(side*.37f,.83f,-1.67f),Vector3.one*.10f,Dark);
-            tortoise.Oval(V(side*1.15f,.29f,.75f),V(.41f,.30f,.39f),Green);
+            tortoise.Oval(V(side*.35f,.82f,-1.73f),Vector3.one*.083f,Gold);
+            tortoise.Oval(V(side*.387f,.83f,-1.77f),Vector3.one*.052f,Dark);
+            tortoise.Oval(V(side*1.13f,.31f,.73f),V(.37f,.35f,.41f),hide);
         }
-        tortoise.Oval(V(-1.12f,.29f,-.76f),V(.41f,.31f,.39f),Green);
+        tortoise.Oval(V(-1.12f,.29f,-.76f),V(.41f,.31f,.39f),hide);
+        tortoise.Beam(V(0,.56f,.99f),V(.08f,.24f,1.55f),.15f,hide);
         shell=tortoise.Finish("Basalt tortoise",material,root);
         var paw=new DioramaMesh();
-        paw.Oval(Vector3.zero,V(.45f,.34f,.43f),Green);
+        paw.Oval(Vector3.zero,V(.45f,.34f,.43f),hide);
+        for(int toe=-1;toe<=1;toe++)
+            paw.Oval(V(toe*.19f,-.16f,-.31f),V(.09f,.095f,.15f),Ink("B7A785"));
         foot=paw.Finish("Stamping foot",material,shell);
         gapSign=TrailSignal.Create("Shockwave gap sign",material,root,Vector3.zero);
         gapSign.Show(true);
@@ -122,6 +148,24 @@ internal sealed class CalderaTrail : ExpeditionMap
             m.Oval(V(side*.16f,.81f,.43f),Vector3.one*.041f,Dark);
             m.Oval(V(side*(adult?.71f:.31f),.47f,-.03f),
                 V(adult?.78f:.14f,.12f,.31f),Gold,side*(adult?16:0));
+        }
+        if(adult)
+        {
+            for(int side=-1;side<=1;side+=2)
+            {
+                for(int i=0;i<4;i++)
+                    m.Oval(V(side*(1.22f-i*.13f),.51f-i*.045f,-.11f-i*.15f),
+                        V(.43f,.053f,.12f),i%2==0?Ember:Gold,side*(13-i));
+                m.Beam(V(side*.12f,.38f,-.31f),V(side*.30f,.18f,-1.32f),.10f,Ember);
+                m.Oval(V(side*.30f,.15f,-1.40f),V(.13f,.065f,.32f),Gold,side*9);
+            }
+            m.Beam(V(0,.76f,.47f),V(0,.71f,.81f),.075f,Dark);
+        }
+        else
+        {
+            for(int side=-1;side<=1;side+=2)
+                m.Oval(V(side*.14f,.075f,.13f),V(.11f,.06f,.18f),Ember);
+            m.Oval(V(.035f,.99f,.22f),V(.07f,.11f,.08f),Ember,18);
         }
         return m;
     }
@@ -149,6 +193,25 @@ internal sealed class CalderaTrail : ExpeditionMap
             }
         }
         return mesh.Finish(preview?"Broken ring warning":"Basalt shockwave",material,root);
+    }
+
+    static bool OnWaitingStone(Vector3 position)
+    {
+        foreach(float x in WaitingStones)
+        {
+            float dx=(position.x-x)/1.05f, dz=(position.z+1.25f)/.78f;
+            if(dx*dx+dz*dz<=1) return true;
+        }
+        return false;
+    }
+
+    public override bool IsChaseSheltered(Vector3 position,int stage)
+    {
+        if(OnWaitingStone(position)) return true;
+        if(stage!=1 && Mathf.Abs(position.x-ventCenters[stage==0?0:1].x)<=2) return true;
+        if(stage==0) return false;
+        Vector3 gap=waveCenter+Radial(GapHeading)*6;
+        return new Vector2(position.x-gap.x,position.z-gap.z).sqrMagnitude<=2.5f*2.5f;
     }
 
     public override Vector3 Pickup(int stage)=>Nests[Mathf.Clamp(stage,0,2)];
@@ -224,13 +287,7 @@ internal sealed class CalderaTrail : ExpeditionMap
             hit|=Mathf.Abs(new Vector2(offset.x,offset.z).magnitude-radius)<.10f+.05f*radius
                   && Mathf.Abs(Mathf.DeltaAngle(angle,GapHeading))>GapDegrees;
         }
-        if(!carrying || !hit) return false;
-        foreach(float x in WaitingStones)
-        {
-            float dx=(pos.x-x)/1.05f, dz=(pos.z+1.25f)/.78f;
-            if(dx*dx+dz*dz<=1) return false;
-        }
-        return true;
+        return carrying && hit && !OnWaitingStone(pos);
     }
 
     public override string Hint(int stage,bool carrying)

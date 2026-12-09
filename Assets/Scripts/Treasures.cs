@@ -35,6 +35,9 @@ internal static class Treasures
             {
                 m.Oval(V(0,.35f,.12f),V(.33f,.19f,.33f),red);
                 m.Oval(V(0,.53f,-.16f),V(.39f,.38f,.44f),Ink("CF9162"),12);
+                // The spiral ridge follows the side of a tapered whelk shell.
+                m.Oval(V(0,.43f,-.49f),V(.27f,.22f,.32f),Ink("AE7B55"),12,10);
+                m.Oval(V(0,.37f,-.70f),V(.15f,.14f,.18f),Ink("CB9B73"),15,8);
                 for(int i=0;i<17;i++)
                 {
                     float a=i*.48f,r=.20f-i*.009f;
@@ -62,17 +65,23 @@ internal static class Treasures
                     for(int side=-1;side<=1;side+=2)
                         m.Oval(V(side*.26f,.49f,i*.24f),V(.12f,.045f,.14f),Ink("79874E"),side*22,6);
                 }
-                m.Oval(V(0,.35f,.58f),V(.17f,.15f,.23f),green);
+                m.Oval(V(0,.24f,.07f),V(.37f,.13f,.51f),Ink("C6B988"));
+                m.Oval(V(0,.30f,-.53f),V(.065f,.072f,.16f),Ink("6E8D57"));
+                m.Oval(V(0,.35f,.58f),V(.17f,.15f,.23f),Ink("80A570"));
+                m.Oval(V(0,.285f,.70f),V(.13f,.07f,.13f),Ink("D3CDA3"));
                 for(int side=-1;side<=1;side+=2)
                 {
                     if(!articulated) m.Oval(V(side*.43f,.17f,.27f),V(.30f,.065f,.14f),green,side*15);
                     m.Oval(V(side*.30f,.14f,-.39f),V(.17f,.06f,.14f),green);
-                    m.Oval(V(side*.13f,.40f,.68f),Vector3.one*.031f,black);
+                    m.Oval(V(side*.125f,.41f,.68f),Vector3.one*.043f,Ink("E0D998"));
+                    m.Oval(V(side*.146f,.412f,.698f),Vector3.one*.033f,black);
+                    m.Oval(V(side*.081f,.384f,.78f),Vector3.one*.015f,black);
                 }
             }
             else if(id==2)
             {
                 m.Oval(V(0,.40f,0),V(.25f,.28f,.53f),brown);
+                m.Oval(V(0,.38f,.27f),V(.219f,.19f,.30f),Ink("B69368"));
                 if(!articulated) m.Beam(V(0,.26f,-.34f),V(.07f,.15f,-.81f),.12f,brown);
                 if(!articulated) m.Beam(V(.07f,.15f,-.81f),V(.18f,.10f,-1),.065f,brown);
                 m.Oval(V(0,.62f,.40f),V(.24f,.23f,.23f),brown);
@@ -99,8 +108,10 @@ internal static class Treasures
                     if(!articulated) m.Oval(V(side*.25f,.49f,-.025f),V(.085f,.28f,.18f),black,side*9);
                     m.Oval(V(side*.14f,.095f,.07f),V(.115f,.066f,.17f),red);
                 }
-                m.Oval(V(0,.88f,.31f),V(.095f,.14f,.19f),gold,0,8);
-                m.Oval(V(0,.86f,.43f),V(.077f,.091f,.11f),red,0,8);
+                // The tall, flattened bill has contrasting bands visible from the game camera.
+                var forward=Quaternion.Euler(90,0,0);
+                m.Rings(V(0,.885f,.30f),V(.105f,.18f,.15f),new[]{-.55f,.28f,.59f},new[]{.79f,1f,.83f},8,Ink("E4AF58"),forward);
+                m.Rings(V(0,.885f,.30f),V(.105f,.18f,.15f),new[]{.59f,.80f,1.24f},new[]{.83f,.66f,.08f},8,red,forward);
             }
         }
         return m.Finish(animal?Animals[id]:Names[id],material,parent);

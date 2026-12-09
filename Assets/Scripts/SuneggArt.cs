@@ -97,7 +97,7 @@ internal static class SuneggArt
         for(int i=0;i<2;i++)
         {
             var shin=new DioramaMesh();
-            shin.Block(Vector3.zero,V(.13f,1,.15f),Gold);
+            shin.Disc(Vector3.zero,V(.065f,.5f,.075f),Gold,7);
             legs[i]=shin.Finish("Shank",mat,rig);
             var foot=new DioramaMesh();
             foot.Block(V(0,0,.05f),V(.16f,.09f,.22f),Orange);
@@ -105,27 +105,44 @@ internal static class SuneggArt
                 foot.Block(V(toe*.065f,-.035f,.16f),V(.055f,.06f,.20f),Orange,Quaternion.Euler(0,toe*16,0));
             toes[i]=foot.Finish("Foot",mat,rig);
         }
-        m.Block(V(0,.80f,0),V(.94f,.70f,.87f),Copper);
-        neck.Block(V(0,1.37f,.22f),V(.79f,.65f,.68f),Cream);
-        for (int s=-1;s<=1;s+=2)
+        Color plumage=Color.Lerp(Copper,crest,.25f);
+        m.Oval(V(0,.83f,-.07f),V(.46f,.45f,.61f),plumage);
+        m.Oval(V(0,.80f,.19f),V(.39f,.40f,.39f),Ink("BC7144"));
+        neck.Oval(V(0,1.16f,.21f),V(.33f,.47f,.31f),Cream);
+        neck.Oval(V(0,1.48f,.33f),V(.29f,.28f,.29f),Cream);
+        for(int s=-1;s<=1;s+=2)
         {
-            m.Block(V(s*.48f,.86f,-.04f),V(.17f,.42f,.57f),Orange);
-            neck.Block(V(s*.24f,1.46f,.57f),V(.11f,.12f,.04f),InkBlack);
-            neck.Block(V(s*.24f,1.56f,.58f),V(.23f,.06f,.05f),Copper,Quaternion.Euler(0,0,s*16));
+            m.Oval(V(s*.36f,.87f,-.14f),V(.16f,.30f,.44f),plumage,s*10);
+            for(int j=0;j<4;j++)
+                m.Beam(V(s*.43f,.94f-j*.035f,.09f),V(s*(.43f-j*.02f),.76f-j*.02f,-.38f-j*.04f),.043f,j%2==0?Copper:Gold);
+            for(int j=0;j<3;j++)
+                neck.Beam(V(s*.16f,1.38f,.32f-j*.1f),V(s*.28f,.99f,.30f-j*.12f),.087f,j==1?Sand:Cream);
+            neck.Oval(V(s*.23f,1.49f,.42f),V(.075f,.105f,.105f),Red);
+            neck.Oval(V(s*.285f,1.52f,.44f),V(.043f,.054f,.055f),InkBlack);
+            neck.Oval(V(s*.318f,1.54f,.46f),V(.016f,.017f,.018f),White);
+            neck.Oval(V(s*.075f,1.30f,.53f),V(.067f,.14f,.085f),Red);
         }
-        neck.Block(V(0,1.34f,.67f),V(.30f,.15f,.25f),Gold);
-        neck.Block(V(0,1.17f,.59f),V(.17f,.23f,.10f),Red);
-        for (int i=0;i<3;i++)
-            neck.Block(V(0,1.74f,.48f-i*.22f),V(.20f,.25f+i*.065f,.19f),crest);
-        for (int i=-2;i<=2;i++)
-            m.Block(V(i*.18f,1.14f,-.51f),V(.19f,.94f-.12f*Mathf.Abs(i),.19f),
-                i%2==0?Fir:Teal,Quaternion.Euler(-22,0,-i*13));
-        for(int side=-1;side<=1;side+=2)
+        neck.Beam(V(0,1.45f,.55f),V(0,1.415f,.73f),.075f,Gold);
+        neck.Oval(V(0,1.715f,.31f),V(.085f,.105f,.245f),crest);
+        for(int i=0;i<4;i++)
+            neck.Point(V(0,1.79f+.035f*Mathf.Sin(i),.49f-i*.114f),V(.069f,.108f,.080f),crest,i*4,7);
+        // Curved sickle feathers give the rooster a tall, swept tail in profile.
+        for(int feather=-2;feather<=2;feather++)
         {
-            for(int feather=0;feather<3;feather++)
-                m.Block(V(side*.58f,.89f-feather*.07f,.13f-feather*.17f),V(.07f,.26f,.14f),feather==1?Red:Gold,Quaternion.Euler(-18,0,0));
-            neck.Block(V(side*.24f+.02f,1.48f,.599f),V(.035f,.043f,.02f),White);
-            neck.Block(V(side*.18f,1.12f,.56f),V(.22f,.22f,.10f),Sand,Quaternion.Euler(0,0,side*15));
+            float side=feather*.11f;
+            Vector3 previousLeft=V(side-.055f,.84f,-.44f),previousRight=V(side+.055f,.84f,-.44f);
+            for(int k=1;k<=7;k++)
+            {
+                float t=k/7f;
+                Vector3 middle=V(side*(1+.76f*t),.84f+Mathf.Sin(t*2.42f)*(1.13f-.13f*Mathf.Abs(feather)),
+                                 -.44f-.89f*t+.15f*Mathf.Sin(t*Mathf.PI));
+                Vector3 width=V(.09f*(1-t)+.064f*Mathf.Sin(t*Mathf.PI),0,.025f*Mathf.Sin(t*Mathf.PI));
+                Vector3 left=middle-width,right=middle+width;
+                Color tint=feather%2==0?Ink("20665E"):Ink("354E59");
+                m.Face(previousLeft,previousRight,right,tint); m.Face(previousLeft,right,left,tint);
+                m.Face(right,previousRight,previousLeft,tint); m.Face(left,right,previousLeft,tint);
+                previousLeft=left; previousRight=right;
+            }
         }
         var torso=m.Finish("Feathers",mat,rig);
         var head=neck.Finish("Head",mat,torso);
@@ -217,51 +234,11 @@ internal static class SuneggArt
     public static Transform Island(Material mat, Transform parent)
     {
         var m = new DioramaMesh();
-        m.Block(V(0,-1.75f,0),V(185,.25f,185),Ink("4FAECB"));
-        m.Block(V(0,-1.08f,0),V(54,1,31),Sand);
-        m.Block(V(0,-.52f,0),V(53,.55f,30),Wood);
-        m.Block(V(0,-.16f,0),V(52,.25f,29),Ink("87C973"));
-        var random = new System.Random(474);
-        float Range(float min,float max)=>min+(float)random.NextDouble()*(max-min);
-        for(int i=0;i<200;i++)
-        {
-            float x=Range(-47,47), z=Range(-39,39);
-            if(Mathf.Abs(x)<27 && Mathf.Abs(z)<16) continue;
-            m.Block(V(x,-1.60f,z),V(Range(.35f,1.9f),.025f,.09f),Ink("88D4D9"));
-        }
-        // Two broad side trails rejoin the main route at the hatchery and nest.
-        for(int side=-1;side<=1;side+=2)
-        {
-            for(int x=-16;x<=16;x++)
-            {
-                float z=side*(4f+3f*Mathf.Cos(x*Mathf.PI/32));
-                m.Block(V(x,-.023f,z),V(1.06f,.05f,1.38f),Ink("CEC58D"));
-            }
-            for(int end=-1;end<=1;end+=2)
-                m.Block(V(end*16,-.023f,side*2),V(1.1f,.05f,4.1f),Ink("CEC58D"));
-        }
-        for(int x=-15;x<=15;x++)
-        {
-            m.Block(V(x,.003f,0),V(.99f,.07f,2.20f),x%3==0?Ink("EBC48E"):Sand);
-            for(int side=-1;side<=1;side+=2)
-                m.Block(V(x,.042f,side*.96f),V(.91f,.04f,.15f),Cream);
-        }
-        // Orchard trees, crates and market awnings sit beyond the open running lanes.
-        for(int i=0;i<11;i++)
-        {
-            Vector3 at=V(-22+i*4.4f,0,Range(12.6f,13.3f));
-            float h=Range(2.25f,3.2f);
-            m.Block(at+V(.15f,.012f,.15f),V(2.5f,.045f,2.1f),Ink("6BAD68"));
-            m.Block(at+V(0,h*.42f,0),V(.49f,h*.84f,.50f),Bark);
-            m.Block(at+V(0,h,0),V(2.65f,1.15f,2.12f),Fir);
-            m.Block(at+V(-.32f,h+.74f,0),V(2.20f,.95f,1.86f),Ink("51AF68"));
-            m.Block(at+V(.05f,h+1.32f,.06f),V(1.34f,.37f,1.25f),Lime);
-            for(int j=0;j<4;j++)
-                m.Block(at+V(-.90f+j*.59f,h+Range(-.34f,.41f),-1.08f),V(.24f,.27f,.22f),j%2==0?Orange:Red);
-        }
+        HarborLandscape.Build(mat,parent,m);
         for(int i=0;i<4;i++)
         {
-            Vector3 at=V(-18+i*10,0,-13.1f);
+            float x=-18+i*10;
+            Vector3 at=V(x,HarborLandscape.Height(x,-13.1f),-13.1f);
             Color stripe=i%2==0?Red:Teal;
             m.Block(at+V(0,.41f,0),V(3.4f,.82f,1.4f),Wood);
             m.Block(at+V(0,.86f,0),V(3.65f,.12f,1.62f),Sand);
@@ -275,7 +252,7 @@ internal static class SuneggArt
                 m.Block(at+V(j*.42f,1.06f,.20f),V(.32f,.28f,.35f),j%3==0?Lime:Orange);
             }
         }
-        Vector3 beacon=V(24.8f,0,8.7f);
+        Vector3 beacon=V(24.8f,HarborLandscape.Height(24.8f,8.7f),8.7f);
         for(int tier=0;tier<5;tier++)
         {
             float w=1.8f-.16f*tier;
@@ -285,15 +262,6 @@ internal static class SuneggArt
         m.Block(beacon+V(0,5.50f,0),V(.98f,.85f,.98f),Gold);
         m.Block(beacon+V(0,6.02f,0),V(1.52f,.22f,1.52f),Red);
         m.Block(beacon+V(0,6.27f,0),V(.84f,.29f,.84f),Copper);
-        for(int i=0;i<135;i++)
-        {
-            float x=Range(-24,24),z=Range(-11,11);
-            if(Mathf.Abs(z)<2 || Mathf.Abs(Mathf.Abs(z)-(4+3*Mathf.Cos(x*Mathf.PI/32)))<1.1f || Mathf.Abs(Mathf.Abs(x)-16)<1.4f) continue;
-            Vector3 at=V(x,0,z);
-            m.Block(at,V(.54f,.04f,.37f),Ink("79BA6B"));
-            m.Block(at+V(0,.085f,0),V(.07f,.17f,.07f),Fir);
-            if(i%3==0)m.Block(at+V(0,.18f,0),V(.18f,.10f,.18f),i%2==0?Cream:Gold);
-        }
         // Paired pennants mark each end of the raid from across the meadow.
         for(int end=-1;end<=1;end+=2)
         for(int side=-1;side<=1;side+=2)
@@ -303,19 +271,6 @@ internal static class SuneggArt
             m.Block(at+V(0,2.92f,.43f*side),V(.10f,.87f,.82f),end<0?Teal:Red);
             m.Block(at+V(0,2.38f,.28f*side),V(.10f,.23f,.50f),end<0?Teal:Red);
             m.Block(at+V(0,3.49f,0),V(.20f,.20f,.20f),Gold);
-        }
-        // Stepped islands and cloud bricks give every orbit angle a horizon.
-        for(int i=0;i<22;i++)
-        {
-            float angle=i*Mathf.PI*2/22;
-            Vector3 at=V(Mathf.Cos(angle)*Range(43,62),-1.5f,Mathf.Sin(angle)*Range(39,50));
-            float width=Range(4,9),height=Range(1.5f,4.4f);
-            m.Block(at+Vector3.up*height*.5f,V(width,height,5),Ink("76ADB1"));
-            m.Block(at+Vector3.up*(height+.52f),V(width*.71f,1.05f,3.8f),Ink("88C4AB"));
-            if(i%3!=0) continue;
-            at.y=Range(6,9);
-            m.Block(at,V(4.5f,.47f,1),White);
-            m.Block(at+V(-.43f,.39f,0),V(2.1f,.36f,.9f),White);
         }
         return m.Finish("Brick meadow",mat,parent);
     }
