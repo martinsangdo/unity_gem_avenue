@@ -10,6 +10,7 @@ internal sealed class TidalIslands
     public static readonly Vector3 Dock=V(-25,0,-9);
     static readonly Color Sand=Ink("F6D186"), Grass=Ink("85C77C"), Stone=Ink("8397A4"),
         Wood=Ink("946347"), Teal=Ink("379F9C"), White=Ink("FFF2D8"), Red=Ink("E56A4F");
+    readonly TrailSignal[] tideSigns=new TrailSignal[2];
     readonly List<Rect> barriers=new();
     readonly Transform[] gates=new Transform[2], shortcuts=new Transform[2], animals=new Transform[23];
     readonly Vector3[] habitats=new Vector3[23];
@@ -146,6 +147,8 @@ internal sealed class TidalIslands
         for(int j=0;j<2;j++)
         {
             float x=Channels[j];
+            tideSigns[j]=TrailSignal.Create("Tidal crossing sign",mat,root,V(x,.1f,12));
+            TrailSignal.Create("Permanent bridge sign",mat,root,V(x,.1f,-12)).Show(true);
             foreach(float z in new[]{-10f,10f})
             {
                 var planks=new DioramaMesh();
@@ -301,6 +304,8 @@ internal sealed class TidalIslands
             p.y=LowTide?.07f:-.85f;
             shortcuts[i].position=p;
             gates[i].gameObject.SetActive(!LowTide);
+            // Leave time to clear the whole bridge at starting speed before it sinks.
+            tideSigns[i].Show(LowTide && SecondsToChange>2);
         }
         for(int k=0;k<animals.Length;k++) PoseAnimal(k);
     }

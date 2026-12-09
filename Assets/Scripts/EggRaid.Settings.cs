@@ -123,6 +123,7 @@ public sealed partial class EggRaid
 
     bool HandleBack()
     {
+        if(routeMenu) { routeMenu=false; return true; }
         if(confirmingReset) { confirmingReset=false; return true; }
         if(settingsOpen) { SetSettingsOpen(false); return true; }
         if(editingDisplay) { editingDisplay=false; return true; }

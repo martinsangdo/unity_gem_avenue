@@ -12,8 +12,8 @@ public sealed partial class EggRaid
     float messageUntil;
     int EggKinds { get { int total=0; for(int i=0;i<4;i++) if(tierCounts[i]>0) total++; return total; } }
     bool FerryUnlocked=>EggKinds==4;
-    bool CanSail=>runner && FerryUnlocked && phase==Phase.Exploring && carried<0 &&
-        Vector3.Distance(runner.position,atSea?TidalIslands.Dock:HarborDock)<3;
+    bool CanSail=>runner && FerryUnlocked && phase==Phase.Exploring && carried<0 && !holdingParcel &&
+        Vector3.Distance(runner.position,OnTrail?Vector3.zero:atSea?TidalIslands.Dock:HarborDock)<3;
     Rect FerryRect=>new Rect(Screen.safeArea.center.x-ShopRect.width/2,ShopRect.y,ShopRect.width,ShopRect.height);
 
     bool BeginFirstCrossing()
@@ -29,9 +29,8 @@ public sealed partial class EggRaid
     void Travel()
     {
         if(!CanSail) return;
-        atSea=!atSea;
-        ApplyRegion();
-        SaveProgress();
+        if(LastOpenLevel==2) SailTo(atSea?1:2);
+        else routeMenu=!routeMenu;
     }
 
     void ApplyRegion()
@@ -47,10 +46,15 @@ public sealed partial class EggRaid
                 finds[i].localScale=Vector3.one*1.85f;
             }
         }
-        harbor.gameObject.SetActive(!atSea);
+        if(trailRoot) { trailRoot.gameObject.SetActive(false); Destroy(trailRoot.gameObject); }
+        trail=null; parcel=null; holdingParcel=false;
+        if(OnTrail) BuildTrail();
+        deck.gameObject.SetActive(!OnTrail);
+        foreach(var pet in pets) if(pet) pet.gameObject.SetActive(!OnTrail);
+        harbor.gameObject.SetActive(!atSea && !OnTrail);
         if(archipelago) archipelago.gameObject.SetActive(atSea);
-        runner.position=home;
-        if(atSea)
+        runner.position=OnTrail ? Vector3.zero : home;
+        if(atSea || OnTrail)
         {
             yaw=90;
             runner.rotation=Quaternion.Euler(0,yaw,0);
@@ -122,42 +126,6 @@ public sealed partial class EggRaid
         SaveProgress();
     }
 
-    string HuntHint()
-    {
-        if(Time.time<messageUntil && carried<0) return deliveryMessage;
-        if(carried>=0) return Treasures.Names[carried]+" • Return to delivery dock "+Bearing(home);
-        int target=-1;
-        for(int i=0;i<finds.Length;i++)
-            if(tierCounts[i+4]==0 && (i!=1 || islands.LowTide)) { target=i; break; }
-        if(target<0 && tierCounts[5]==0) return "Giant pearl surfaces at low tide in "+islands.SecondsToChange+"s • "+Bearing(Treasures.Sites[1]);
-        if(target<0) return "4/4 animals discovered • Deliver treasures for coins • Ferry "+Bearing(TidalIslands.Dock);
-        return "Find "+Treasures.Names[target]+" "+Bearing(Treasures.Sites[target])+
-            (islands.LowTide?" • Low tide ":" • High tide, use south bridges ")+islands.SecondsToChange+"s";
-    }
-
-    void DrawHuntMarkers(GUIStyle hud,float height)
-    {
-        var label=new GUIStyle(hud){alignment=TextAnchor.MiddleCenter,fontSize=Mathf.RoundToInt(height*.34f)};
-        void Mark(Vector3 position,string title)
-        {
-            Vector3 screen=view.WorldToScreenPoint(position);
-            if(screen.z<=0 || !Screen.safeArea.Contains((Vector2)screen)) return;
-            float width=label.CalcSize(new GUIContent(title)).x+16;
-            Rect rect=new Rect(screen.x-width/2,Screen.height-screen.y-height*.3f,width,height*.6f);
-            GUI.color=new Color(.04f,.12f,.16f,.88f);
-            GUI.DrawTexture(rect,Texture2D.whiteTexture);
-            GUI.color=Color.white;
-            GUI.Label(rect,title,label);
-        }
-        if(carried>=0) { Mark(home+Vector3.up*2,"Delivery dock"); return; }
-        for(int i=0;i<finds.Length;i++)
-        {
-            float distance=Vector3.Distance(runner.position,Treasures.Sites[i]);
-            if(distance>28 || !finds[i].gameObject.activeSelf) continue;
-            Mark(Treasures.Sites[i]+Vector3.up*2.45f,Treasures.Names[i]+" · "+Mathf.RoundToInt(distance)+"m");
-        }
-    }
-
     // A north-up chart shows the reliable southern crossings even when the tide turns.
     void DrawIslandChart(Rect safe,float top)
     {
@@ -184,11 +152,4 @@ public sealed partial class EggRaid
         Tile(runner.position.x,runner.position.z,2.6f,2.6f,Color.white);
     }
 
-    string Bearing(Vector3 destination)
-    {
-        Vector3 d=destination-runner.position;
-        float angle=Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg-yaw;
-        string[] directions={"ahead","ahead-right","right","back-right","behind","back-left","left","ahead-left"};
-        return directions[(Mathf.RoundToInt(Mathf.Repeat(angle,360)/45))%8]+" "+Mathf.RoundToInt(d.magnitude)+"m";
-    }
 }

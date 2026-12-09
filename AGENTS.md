@@ -17,12 +17,14 @@ If the client only exposes generic subagents, pass the corresponding role file's
 
 ## What you're building
 
-In Level 1, the courier takes eggs from four guarded nests and brings them back to the hatchery. Sun, Jade, and Amethyst guardians chase the courier carrying their egg. The Coral rooster winds up, charges along a fixed line, and recovers, giving the courier a chance to dodge sideways. Hatching each kind unlocks the Tidal Islands. There the courier brings four distinct treasures to the delivery dock to discover wildlife. After the collection is complete, repeat deliveries pay coins.
+In Level 1, the courier takes eggs from four guarded nests and brings them back to the hatchery. Sun, Jade, and Amethyst guardians chase the courier carrying their egg. The Coral rooster winds up, charges along a fixed line, and recovers, giving the courier a chance to dodge sideways. Hatching each kind unlocks the Tidal Islands. There the courier brings four distinct treasures to the delivery dock to discover wildlife. After the collection is complete, repeat deliveries pay coins. Discovering all four tidal animals also opens Lantern Mangroves. Three deliveries there open Windward Cliffs, and three condor eggs open Ember Caldera. Banked deliveries persist. Losing a carried item returns the courier to the previous delivery point or the arrival dock.
 
 ## Where to make changes
 
+- `Assets/Scripts/EggRaid.Guide.cs` pairs objective pictures with a camera-relative direction arrow. `TrailSignal.cs` shows a raised hand or footprints using the crossing’s hazard state. Keep both cues usable with sound muted.
 - `Assets/Scripts/EggRaid.cs` handles movement, camera, egg raids, pet displays, and saved progress.
 - `Assets/Scripts/EggRaid.Tidepool.cs` handles region travel, treasure discoveries, hints, and the island minimap.
+- `Assets/Scripts/EggRaid.Expeditions.cs` handles the destination menu, expedition cargo, checkpoints, and unlocks. `MangroveTrail.cs`, `CliffTrail.cs`, and `CalderaTrail.cs` build each trail and its encounters.
 - `Assets/Scripts/TidalIslands.cs` builds the islands, animates coastal wildlife, and handles tides and encounters.
 - `Assets/Scripts/SuneggArt.cs` builds the courier and harbor art. `Treasures.cs` builds treasure and reward animals.
 
@@ -33,3 +35,6 @@ Exercise pickup, capture, successful delivery, and retry in the same scene. For 
 ## Reporting progress
 
 Keep routine updates brief. For significant tasks, use IN PROGRESS while implementation remains, IMPLEMENTATION COMPLETE when edits are finished, and VERIFICATION COMPLETE when the relevant checks pass. Use PARTIALLY COMPLETE or BLOCKED when appropriate. In the final report, name the changed files, describe the behavior, list checks actually run, and identify any remaining work or untested platforms.
+
+## Side note
+This game is suitable for player from age 6, even for non-native English speaker.

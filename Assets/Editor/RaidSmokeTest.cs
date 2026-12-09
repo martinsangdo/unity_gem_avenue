@@ -34,6 +34,17 @@ public static class RaidSmokeTest
             {
                 if(phase.GetValue(raid).ToString()!=state) throw new Exception("Expected "+state);
             }
+            var getGuide=typeof(EggRaid).GetMethod("GetGuide",flags);
+            void ExpectGuide(string icon,Vector3 destination)
+            {
+                if(getGuide==null) throw new Exception("Missing objective guide");
+                object[] result={null,null,null};
+                getGuide.Invoke(raid,result);
+                Vector3 offset=(Vector3)result[0]-destination;
+                if(result[1].ToString()!=icon || new Vector2(offset.x,offset.z).sqrMagnitude>.01f ||
+                    string.IsNullOrWhiteSpace((string)result[2]))
+                    throw new Exception($"Expected {icon} guide at {destination}, got {result[1]} at {result[0]} with caption '{result[2]}'");
+            }
             void CheckCarry(Transform item, System.Action update)
             {
                 Quaternion original=runner.rotation;
@@ -48,11 +59,23 @@ public static class RaidSmokeTest
                 runner.rotation=original;
                 update();
             }
+            void ExpectCrossing(string signName,bool canCross)
+            {
+                var sign=GameObject.Find(signName);
+                if(!sign) throw new Exception("Missing crossing sign: "+signName);
+                var wait=sign.transform.Find("Wait hand");
+                var walk=sign.transform.Find("Walk footprints");
+                if(!wait || !walk || walk.gameObject.activeInHierarchy!=canCross || wait.gameObject.activeInHierarchy==canCross)
+                    throw new Exception("Wrong crossing pictures on "+signName+"; expected "+(canCross?"walk":"wait"));
+            }
             var home=runner.position;
             var nest=GameObject.Find("Nest").transform.position;
+            if(!Resources.Load<Texture2D>("GuidePictures")) throw new Exception("Missing picture guide atlas");
+            ExpectGuide("Egg",nest);
             runner.position=nest - Vector3.right*1.9f;
             Tick(.02f);
             Expect("Carrying");
+            ExpectGuide("Home",home);
             CheckCarry(GameObject.Find("Sun egg").transform,()=>Tick(0));
             var distance=Vector3.Distance(runner.position,guard.position);
             Tick(1f);
@@ -198,6 +221,11 @@ public static class RaidSmokeTest
             Expect("Carrying");
             var coralBird=coralGuard.GetComponentInChildren<RoosterMotion>();
             coralBird.SendMessage("LateUpdate");
+            var updateChargeGuide=typeof(EggRaid).GetMethod("UpdateChargeGuide",flags);
+            updateChargeGuide.Invoke(raid,null);
+            var lane=GameObject.Find("Coral charge direction");
+            if(!lane || Vector3.Angle(lane.transform.forward,runner.position-windupStart)>5f)
+                throw new Exception("Missing or misdirected charge warning");
             if(Vector3.Distance(windupStart,coralGuard.position)>.01f ||
                 Vector3.Angle(coralBird.transform.forward,runner.position-windupStart)>5f ||
                 coralBird.transform.Find("Feathers").localPosition.y>=0)
@@ -205,6 +233,8 @@ public static class RaidSmokeTest
             for(int frame=0;frame<80 && phase.GetValue(raid).ToString()=="Carrying";frame++) Tick(.02f);
             Expect("Exploring");
             if(runner.position!=home) throw new Exception("Standing in the Coral charge did not respawn the carrier");
+            updateChargeGuide.Invoke(raid,null);
+            if(lane.activeInHierarchy) throw new Exception("Charge picture remained after capture");
 
             runner.position=coralNest;
             Tick(.02f);
@@ -250,6 +280,7 @@ public static class RaidSmokeTest
             PlayerPrefs.SetString(key,firstArrival);
             var hunt=typeof(EggRaid).GetMethod("StepHunt",flags);
             var sites=new[]{new Vector3(-7,0,0),new Vector3(20,0,10),new Vector3(55,0,-10),new Vector3(61,0,15)};
+            ExpectGuide("Treasure",sites[0]);
             var payouts=new[]{12,25,45,75};
             var owned=(int[])typeof(EggRaid).GetField("tierCounts",flags).GetValue(raid);
             var held=typeof(EggRaid).GetField("carried",flags);
@@ -262,6 +293,7 @@ public static class RaidSmokeTest
                     runner.position=sites[i]; hunt.Invoke(raid,null);
                     if((int)held.GetValue(raid)!=i || owned[i+4]!=delivery)
                         throw new Exception("Incorrect pickup for site "+i);
+                    ExpectGuide("Home",home);
                     if(delivery==0 && i==0) CheckCarry(finds[i],()=>hunt.Invoke(raid,null));
                     runner.position=home; hunt.Invoke(raid,null);
                     if(owned[i+4]!=1 || Balance()-before!=(delivery==0?0:payouts[i]))
@@ -275,6 +307,7 @@ public static class RaidSmokeTest
                 }
             }
             var landscape=typeof(EggRaid).GetField("islands",flags).GetValue(raid);
+            ExpectGuide("Ferry",new Vector3(-25,0,-9));
             var landType=landscape.GetType();
             void Advance(float dt)=>landType.GetMethod("Tick").Invoke(landscape,new object[]{dt});
             var wildlife=(Transform[])landType.GetField("animals",flags).GetValue(landscape);
@@ -307,8 +340,11 @@ public static class RaidSmokeTest
             Debug.Log("WILDLIFE MOTION PASSED: sideways gait, swimming strokes, diving cycle and wingbeats");
             bool Walk(float z)=>(bool)landType.GetMethod("Walkable").Invoke(landscape,new object[]{new Vector3(2.5f,0,z)});
             if(!Walk(10) || !Walk(-10)) throw new Exception("Low tide crossing blocked");
+            ExpectCrossing("Tidal crossing sign",true);
             Advance(15);
             if(Walk(10) || !Walk(-10)) throw new Exception("High tide crossing incorrect");
+            ExpectCrossing("Tidal crossing sign",false);
+            ExpectCrossing("Permanent bridge sign",true);
             runner.position=sites[1]; hunt.Invoke(raid,null);
             if((int)held.GetValue(raid)!=-1) throw new Exception("Collected submerged pearl");
             runner.position=sites[2]; hunt.Invoke(raid,null); Advance(2); hunt.Invoke(raid,null);
@@ -326,6 +362,7 @@ public static class RaidSmokeTest
                 (int)balance.GetValue(restored)!=Balance())
                 throw new Exception("Island collection, display or wallet failed to restore");
             runner.position=new Vector3(-25,0,-9); travel.Invoke(raid,null);
+            Choose(raid,"Route1");
             if((bool)sea.GetValue(raid) || !GameObject.Find("Coral nest")) throw new Exception("Return ferry failed");
             Debug.Log("TIDEPOOL SMOKE PASSED: ferry gate, four unlocks, four repeat payouts, island save, manual display, return ferry");
             var zoom=typeof(EggRaid).GetField("cameraDistance",flags);
@@ -335,15 +372,107 @@ public static class RaidSmokeTest
                 pinch.Invoke(raid,new object[]{oldSpan,newSpan});
                 if(!Mathf.Approximately((float)zoom.GetValue(raid),expected)) throw new Exception("Pinch distance incorrect");
             }
-            CheckZoom(100,100,15);
-            CheckZoom(100,150,10);
-            CheckZoom(100,500,7);
-            CheckZoom(500,100,26);
-            CheckZoom(100,200,13);
+            CheckZoom(100,100,24);
+            CheckZoom(100,120,20);
+            CheckZoom(100,500,16);
+            CheckZoom(500,100,36);
+            CheckZoom(100,200,18);
             typeof(EggRaid).GetMethod("FinishZoom",flags).Invoke(raid,null);
+            var currentZoomSave=PlayerPrefs.GetString(key);
+            void CheckLegacyZoom(int distance,int expected)
+            {
+                PlayerPrefs.SetString(key,"{\"zoom\":"+distance+"}");
+                load.Invoke(legacy,null);
+                if((float)zoom.GetValue(legacy)!=expected)
+                    throw new Exception("Legacy camera distance "+distance+" did not restore as "+expected);
+            }
+            CheckLegacyZoom(15,24);
+            CheckLegacyZoom(23,24);
+            CheckLegacyZoom(26,26);
+            PlayerPrefs.SetString(key,currentZoomSave);
             load.Invoke(restored,null);
             if((bool)sea.GetValue(restored)) throw new Exception("Returned harbor player was sent back to sea");
-            if((float)zoom.GetValue(restored)!=13) throw new Exception("Camera distance did not restore");
+            if((float)zoom.GetValue(restored)!=18) throw new Exception("Current save lost explicitly chosen near zoom");
+            runner.position=new Vector3(-21,0,-10);
+            travel.Invoke(raid,null);
+            var stepTrail=typeof(EggRaid).GetMethod("StepTrail",flags);
+            var region=typeof(EggRaid).GetField("expeditionLevel",flags);
+            var bank=typeof(EggRaid).GetField("deliveries",flags);
+            var hasParcel=typeof(EggRaid).GetField("holdingParcel",flags);
+            Choose(raid,"Route5");
+            if((int)region.GetValue(raid)!=0) throw new Exception("Caldera opened early");
+            for(int level=3;level<=5;level++)
+            {
+                Choose(raid,"Route"+level);
+                if((int)region.GetValue(raid)!=level) throw new Exception("Ferry failed to reach level "+level);
+                var trail=typeof(EggRaid).GetField("trail",flags).GetValue(raid);
+                var map=trail.GetType();
+                Vector3 Site(string method,int stage)=>(Vector3)map.GetMethod(method).Invoke(trail,new object[]{stage});
+                void TrailTick(float dt)=>stepTrail.Invoke(raid,new object[]{dt});
+                if(level==3)
+                {
+                    Vector3 Move(Vector3 from,Vector3 delta)=>(Vector3)map.GetMethod("Move").Invoke(trail,new object[]{from,delta});
+                    void AdvanceTurtle(float dt,Vector3 pos)=>map.GetMethod("Tick").Invoke(trail,new object[]{dt,pos,0,false});
+                    var bankEdge=new Vector3(5,0,0);
+                    if(Move(bankEdge,Vector3.right*6).x>5) throw new Exception("Crossed open water before turtle arrived");
+                    ExpectCrossing("Turtle crossing sign",false);
+                    AdvanceTurtle(2.6f,bankEdge);
+                    ExpectCrossing("Turtle crossing sign",true);
+                    var onShell=Move(bankEdge,Vector3.right*2.5f);
+                    AdvanceTurtle(7,onShell);
+                    if(onShell.x<7 || Move(onShell,Vector3.right*4).x<10) throw new Exception("Turtle left before crossing finished");
+                    AdvanceTurtle(7,Vector3.zero);
+                    foreach(float z in new[]{8f,-5f})
+                        if(Move(new Vector3(11,0,z),Vector3.left*7).x>5) throw new Exception("Alternative crossing blocked");
+                }
+                for(int stage=0;stage<3;stage++)
+                {
+                    string pickupIcon=level==3 && stage==0 ? "Feather" : level==3 && stage==1 ? "Shell" : "Egg";
+                    ExpectGuide(pickupIcon,Site("Pickup",stage));
+                    runner.position=Site("Pickup",stage);
+                    TrailTick(.02f);
+                    if(!(bool)hasParcel.GetValue(raid)) throw new Exception("Missing parcel "+level+"/"+stage);
+                    ExpectGuide("Home",Site("Goal",stage));
+                    if(level==3 && stage==1)
+                    {
+                        TrailTick(.1f);
+                        ExpectCrossing("Crocodile ford sign",false);
+                        ExpectCrossing("Dry root sign",true);
+                        TrailTick(3.1f);
+                        ExpectCrossing("Crocodile ford sign",true);
+                    }
+                    if(level>=4 && stage==0)
+                    {
+                        string sign=level==4?"Wind crossing sign":"Steam crossing sign";
+                        TrailTick(2.65f);
+                        ExpectCrossing(sign,false);
+                        TrailTick(3.1f);
+                        ExpectCrossing(sign,true);
+                    }
+                    if(level==5 && stage==2)
+                    {
+                        runner.position=new Vector3(44,0,0);
+                        for(int frame=0;frame<350 && (bool)hasParcel.GetValue(raid);frame++) TrailTick(.02f);
+                        if((bool)hasParcel.GetValue(raid) || runner.position!=Site("Goal",1) ||
+                            ((int[])bank.GetValue(raid))[2]!=2) throw new Exception("Capture lost the caldera checkpoint");
+                        ExpectGuide("Egg",Site("Pickup",stage));
+                        runner.position=Site("Pickup",stage);
+                        TrailTick(.02f);
+                        if(!(bool)hasParcel.GetValue(raid)) throw new Exception("Retry pickup failed");
+                    }
+                    runner.position=Site("Goal",stage);
+                    TrailTick(.02f);
+                    load.Invoke(restored,null);
+                    if((int)region.GetValue(restored)!=level || ((int[])bank.GetValue(restored))[level-3]!=stage+1)
+                        throw new Exception("Delivery checkpoint failed to restore "+level+"/"+stage);
+                }
+                ExpectGuide("Ferry",Vector3.zero);
+                runner.position=Vector3.zero;
+                travel.Invoke(raid,null);
+            }
+            Choose(raid,"Route1");
+            Debug.Log("EXPEDITIONS PASSED: locked ferry, three maps, nine deliveries, saved checkpoints, capture and retry");
+            Debug.Log("PICTURE GUIDES PASSED: pickup, home, ferry, hazard warnings and safe crossings");
             foreach(var probe in new[]{legacy,restored})
                 typeof(EggRaid).GetField("ready",flags).SetValue(probe,false);
             typeof(EggRaid).GetField("ready",flags).SetValue(raid,false);
