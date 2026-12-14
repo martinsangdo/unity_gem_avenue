@@ -2,6 +2,7 @@ Shader "Sunegg/Meadow Tint"
 {
     Properties
     {
+        _Character ("Character fill", Range(0,1)) = 0
         _Color ("Tint", Color) = (1,1,1,1)
     }
     SubShader
@@ -9,12 +10,19 @@ Shader "Sunegg/Meadow Tint"
         Tags { "RenderType"="Opaque" }
         Pass
         {
+            Tags { "LightMode"="ForwardBase" }
             CGPROGRAM
+            #pragma target 3.0
+            #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma vertex vert
             #pragma fragment frag
-            #pragma multi_compile_local __ BIOME_GROUND MANGROVE_WATER TIDAL_WATER
+            #pragma multi_compile_local __ BIOME_GROUND MANGROVE_WATER TIDAL_WATER ASPEN_WATER
             #include "UnityCG.cginc"
-            fixed4 _Color;
+            #include "AutoLight.cginc"
+            sampler2D _StoryBrush;
+            float3 _CourierFoot;
+            half3 _StoryMist;
+            half _Character;
 
             // Continuous, world-anchored colour variation. Filter out fine detail as
             // its footprint approaches a pixel so it stays stable while orbiting.
@@ -32,25 +40,62 @@ Shader "Sunegg/Meadow Tint"
                 return lerp(lerp(lattice(cell),lattice(cell+float2(1,0)),u.x),
                             lerp(lattice(cell+float2(0,1)),lattice(cell+1),u.x),u.y);
             }
-            struct VertexOutput { float4 clip : SV_POSITION; half light : TEXCOORD0; fixed4 tint : COLOR; half haze : TEXCOORD1; float2 coast : TEXCOORD2; };
+            struct VertexOutput
+            {
+                float4 pos : SV_POSITION;
+                half3 worldNormal : TEXCOORD0;
+                fixed4 tint : COLOR;
+                half haze : TEXCOORD1;
+                float3 world : TEXCOORD2;
+                float3 local : TEXCOORD3;
+                half3 normal : TEXCOORD4;
+                SHADOW_COORDS(5)
+            };
+
             VertexOutput vert(appdata_full v)
             {
                 VertexOutput o;
-                o.tint = v.color;
-                o.coast = mul(unity_ObjectToWorld,v.vertex).xz;
-                float depth = -UnityObjectToViewPos(v.vertex).z;
-                o.haze = smoothstep(18, 68, depth) * .68h;
-                o.clip = UnityObjectToClipPos(v.vertex);
-                half3 normal = UnityObjectToWorldNormal(v.normal);
-                o.light = 0.66h + 0.34h * saturate(dot(normal, normalize(half3(-0.4h,0.9h,-0.5h))));
+                o.tint=v.color;
+                o.world=mul(unity_ObjectToWorld,v.vertex).xyz;
+                o.local=v.vertex.xyz;
+                o.normal=v.normal;
+                o.haze=smoothstep(27,91,-UnityObjectToViewPos(v.vertex).z)*.54h;
+                o.pos=UnityObjectToClipPos(v.vertex);
+                o.worldNormal=UnityObjectToWorldNormal(v.normal);
+                TRANSFER_SHADOW(o);
                 return o;
             }
+
+            // Mirror within each painted quadrant. Sample using the unfolded
+            // derivatives so the seams don't select a coarse mip while moving.
+            half paint(VertexOutput i)
+            {
+                half3 c=i.tint.rgb;
+                half3 n=abs(i.normal);
+                float2 uv=n.y>=max(n.x,n.z) ? i.local.xz :
+                    (n.x>n.z ? i.local.zy : i.local.xy);
+                bool grass=c.g>c.r*1.025 && c.g>c.b*1.18;
+                bool wood=c.r>c.g*1.19 && c.g>c.b*1.15 && c.r<.83;
+                bool stone=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b))<.18 && c.r<.76;
+                float2 tile=grass ? float2(0,1) : wood ? float2(1,1) :
+                    stone ? float2(0,0) : float2(1,0);
+                // Warp broad patches gently to break up mirrored motifs on long banks.
+                uv+=.34*sin(uv.yx*.83+uv*.37);
+                uv*=grass ? .23 : wood ? .48 : .32;
+                float2 dx=ddx(uv),dy=ddy(uv);
+                float2 atlas=tile*.5+.012+.476*abs(frac(uv*.5)*2-1);
+                half value=tex2Dgrad(_StoryBrush,atlas,dx*.476,dy*.476).r;
+                half mean=grass ? .51 : wood ? .55 : stone ? .52 : .73;
+                half fade=1-smoothstep(.022,.105,max(length(dx),length(dy)));
+                return 1+(value-mean)*fade*(grass || wood ? .76 : .48);
+            }
+
             fixed4 frag(VertexOutput i) : SV_Target
             {
-                half3 surface=i.tint.rgb*i.light;
+                half3 surface=i.tint.rgb;
                 #if defined(MANGROVE_WATER)
                 {
-                    float2 p=i.coast;
+                    float2 p=i.world.xz;
                     float t=_Time.y;
                     float bends=landscapeNoise(p*.21);
                     float flow=landscapeNoise(float2(p.x*.48+bends,p.y*1.35+t*.17));
@@ -59,19 +104,35 @@ Shader "Sunegg/Meadow Tint"
                     surface=lerp(half3(.105,.32,.32),half3(.27,.55,.49),bends*.65+flow*.35);
                     surface+=half3(.105,.13,.11)*smoothstep(.74,1,wave)*smoothstep(.47,.77,flow)*fade;
                     float mist=smoothstep(30,87,length(p-_WorldSpaceCameraPos.xz));
-                    return fixed4(lerp(surface,half3(.686,.867,.878),mist),1);
+                    return fixed4(lerp(surface,_StoryMist,max(mist,.94*smoothstep(10,25,length(p-_CourierFoot.xz)))),1);
+                }
+                #elif defined(ASPEN_WATER)
+                {
+                    float2 p=i.world.xz;
+                    // Broad, still pools break into short glints near the wooded banks.
+                    float shore=max(abs(p.x)-13.0,p.y-15.0);
+                    float canopy=landscapeNoise(p*float2(.33,.13));
+                    float bank=smoothstep(-4,5,shore+canopy*4);
+                    float ripple=sin(p.y*7+p.x*.64+canopy*5+_Time.y*.85);
+                    float reflections=smoothstep(.34,.80,canopy+ripple*.045)*bank;
+                    surface=lerp(half3(.22,.52,.54),half3(.38,.63,.59),canopy);
+                    surface=lerp(surface,half3(.52,.56,.34),reflections*.69);
+                    float fade=1-smoothstep(.08,.42,max(fwidth(p.x),fwidth(p.y)));
+                    float glints=smoothstep(.88,.99,ripple)*smoothstep(.52,.75,canopy)*fade;
+                    surface+=half3(.12,.12,.08)*glints;
+                    float mist=smoothstep(26,75,length(p-_WorldSpaceCameraPos.xz));
+                    return fixed4(lerp(surface,_StoryMist,max(mist,.94*smoothstep(10,25,length(p-_CourierFoot.xz)))),1);
                 }
                 #elif defined(BIOME_GROUND)
                 {
-                    float2 p=i.coast;
+                    float2 p=i.world.xz;
                     float broad=landscapeNoise(p*.54);
-                    float grain=landscapeNoise(p*6.5+float2(broad,broad));
-                    float fade=1-smoothstep(.04,.24,max(fwidth(p.x),fwidth(p.y)));
-                    surface*=.84+.30*broad+.15*(grain-.5)*fade;
+
+                    surface*=.967+.066*broad;
                 }
                 #elif defined(TIDAL_WATER)
                 {
-                    float2 p=i.coast;
+                    float2 p=i.world.xz;
                     float islandX=clamp(round((p.x+15)/35),0,2)*35-15;
                     float2 margin=abs(p-float2(islandX,0))-float2(15,23);
                     float shore=max(0,length(max(margin,0)) + (landscapeNoise(p*.19)-.5)*2);
@@ -82,9 +143,49 @@ Shader "Sunegg/Meadow Tint"
                     surface+=detail*(.035*ripple+.16*smoothstep(.78,.98,swell)*(1-smoothstep(.3,4.5,shore)));
                 }
                 #endif
-                return fixed4(lerp(surface, half3(.66,.84,.86), i.haze), 1);
+                #if !defined(TIDAL_WATER)
+                    // Interpolate the normal before lighting so highlights travel
+                    // continuously over cheeks, foliage and curved roofs.
+                    half3 n=normalize(i.worldNormal);
+                    half3 eye=normalize(_WorldSpaceCameraPos-i.world);
+                    half3 sun=_WorldSpaceLightPos0.xyz;
+                    half wrap=smoothstep(-.74h,1.0h,dot(n,sun));
+                    half3 light=lerp(half3(.62,.64,.78),half3(1.12,1.095,1.035),wrap);
+                    half edge=1-saturate(dot(n,eye));
+                    half sheen=saturate(dot(n,normalize(eye+sun)));
+                    sheen*=sheen;
+                    sheen*=sheen;
+                    sheen*=sheen;
+                    half gray=dot(surface,half3(.25,.62,.13));
+                    surface=lerp(gray.xxx,surface,1.14h);
+                    #if defined(BIOME_GROUND)
+                        surface*=lerp(1.0h,paint(i),.38h);
+                        half gloss=.012h;
+                    #else
+                        half gloss=lerp(.064h,.135h,_Character);
+                    #endif
+                    // Roll off the brightest values to retain shape on snow and cream fur.
+                    surface*=light*(1+.065h*_Character);
+                    surface-=.56h*max(surface-.84h,0);
+                    surface+=gloss*sheen*sheen*half3(1,.96,.84);
+                    surface+=half3(.18,.16,.14)*edge*edge*saturate(n.y+.32)*(.25+gray);
+                    half shade=(1-SHADOW_ATTENUATION(i))*(1-.85h*_Character);
+                    // Short, soft footprint follows decks, slopes and moving platforms
+                    // even on devices without a real-time shadow map.
+                    float3 offset=i.world-_CourierFoot;
+                    offset.y*=1.8;
+                    half contact=saturate(1-dot(offset,offset)*1.15);
+                    shade=max(shade,.68*contact*contact*(1-_Character));
+                    surface*=1-shade*half3(.62,.56,.37);
+                #endif
+                // Keep the trail ahead clear and let distant low ground dissolve
+                // into mist. The skyline remains visible above it.
+                float range=length(i.world.xz-_CourierFoot.xz);
+                half veil=smoothstep(10,25,range)*(1-smoothstep(5,15,i.world.y-_CourierFoot.y));
+                return fixed4(lerp(surface,_StoryMist,max(i.haze,veil*.94h)),1);
             }
             ENDCG
         }
+        UsePass "Legacy Shaders/VertexLit/SHADOWCASTER"
     }
 }

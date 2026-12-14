@@ -5,8 +5,8 @@ using static DioramaMesh;
 internal static class MangroveAnimals
 {
     static readonly Color ShellEdge=Ink("615337"), ScuteRidge=Ink("B89C65"), Iris=Ink("EFC87D"),
-        Pupil=Ink("252B24"), TurtleSkin=Ink("88855E"), Stripe=Ink("D9BB77"), CrocBack=Ink("626D49"),
-        CrocSide=Ink("8E9568"), Belly=Ink("C1B58B");
+        Pupil=Ink("252B24"), TurtleSkin=Ink("5AAE8B"), Stripe=Ink("D9BB77"), CrocBack=Ink("418D70"),
+        CrocSide=Ink("8BC271"), Belly=Ink("FFDA99");
 
     // Elliptical cross-sections along the snout-to-tail axis. Offset sections let tails curl
     // and narrow snouts flatten naturally without adding transforms to the animated model.
@@ -14,7 +14,7 @@ internal static class MangroveAnimals
     {
         Vector3 Point(int row,int index)
         {
-            float a=2*Mathf.PI*index/sides;
+            float a=2*Mathf.PI*(index%sides)/sides;
             return centers[row]+V(Mathf.Cos(a)*radii[row].x,Mathf.Sin(a)*radii[row].y,0);
         }
         for(int j=0;j<centers.Length-1;j++)
@@ -23,7 +23,7 @@ internal static class MangroveAnimals
             var a=Point(j,i); var b=Point(j,i+1); var c=Point(j+1,i); var d=Point(j+1,i+1);
             float band=Mathf.Clamp01(.52f+1.15f*Mathf.Sin(2*Mathf.PI*(i+.5f)/sides));
             Color color=Color.Lerp(lower,upper,band);
-            m.Face(a,b,c,color); m.Face(b,d,c,color);
+            m.SmoothFace(a,b,c,color); m.SmoothFace(b,d,c,color);
         }
         int last=centers.Length-1;
         for(int i=0;i<sides;i++)
@@ -79,7 +79,7 @@ internal static class MangroveAnimals
                 cell=clipped;
                 clipped=previous;
             }
-            Color scute=Color.Lerp(Ink("867443"),Ink("68804D"),.48f+.38f*Mathf.Sin(n*2.7f));
+            Color scute=Color.Lerp(Ink("629555"),Ink("49A284"),.48f+.38f*Mathf.Sin(n*2.7f));
             for(int k=0;k<cell.Count;k++)
             {
                 Vector2 a=cell[k], b=cell[(k+1)%cell.Count];
@@ -90,8 +90,8 @@ internal static class MangroveAnimals
                 Vector3 coreB=ShellPoint(Vector2.Lerp(b,seed,.39f),.027f);
                 m.Face(va,vb,edgeA,ShellEdge); m.Face(vb,edgeB,edgeA,ShellEdge);
                 Color band=Color.Lerp(scute,ScuteRidge,.36f);
-                m.Face(edgeA,edgeB,coreA,band); m.Face(edgeB,coreB,coreA,band);
-                m.Face(coreA,coreB,ShellPoint(seed,.034f),scute);
+                m.SmoothFace(edgeA,edgeB,coreA,band); m.SmoothFace(edgeB,coreB,coreA,band);
+                m.SmoothFace(coreA,coreB,ShellPoint(seed,.034f),scute);
             }
         }
         for(int i=0;i<boundary.Count;i++)
@@ -103,41 +103,53 @@ internal static class MangroveAnimals
         }
     }
 
-    public static Transform Turtle(Material material,Transform root)
+    public static Transform Turtle(Material material,Transform root,Transform[] paddles)
     {
         var m=new DioramaMesh();
         Shell(m);
-        Body(m,new[]{V(0,-.41f,1.20f),V(0,-.33f,1.68f),V(0,-.12f,2.05f),V(0,-.07f,2.48f),V(0,-.15f,2.80f)},
+        var turtle=m.Finish("Giant river turtle",material,root);
+        var head=new DioramaMesh();
+        int limb=0;
+        Body(head,new[]{V(0,-.41f,1.20f),V(0,-.33f,1.68f),V(0,-.12f,2.05f),V(0,-.07f,2.48f),V(0,-.15f,2.80f)},
             new[]{new Vector2(.48f,.24f),new Vector2(.36f,.24f),new Vector2(.43f,.30f),new Vector2(.38f,.27f),new Vector2(.19f,.11f)},TurtleSkin,Belly);
         for(int side=-1;side<=1;side+=2)
         {
-            m.Oval(V(side*.33f,.035f,2.44f),V(.077f,.08f,.09f),Iris);
-            m.Oval(V(side*.37f,.045f,2.48f),V(.048f,.059f,.046f),Pupil);
-            m.Beam(V(side*.37f,-.08f,2.39f),V(side*.28f,-.14f,2.69f),.037f,Stripe);
+            head.Oval(V(side*.33f,.035f,2.44f),V(.124f,.123f,.119f),Iris);
+            AnimalArt.Eye(head,V(side*.392f,.057f,2.499f),V(side,.2f,.7f),.084f);
+            head.Oval(V(side*.108f,-.062f,2.79f),V(.032f,.025f,.024f),ShellEdge,0,9);
+            head.Beam(V(side*.37f,-.08f,2.39f),V(side*.28f,-.14f,2.69f),.037f,Stripe);
             for(int end=-1;end<=1;end+=2)
             {
                 float scale=end>0?1:.78f;
                 Vector3 shoulder=V(side*(end>0?1.85f:1.53f),-.36f,end*1.22f);
-                Vector3 elbow=shoulder+V(side*.53f,-.031f,end*.20f)*scale;
+                var paddle=new DioramaMesh();
+                Vector3 elbow=V(side*.53f,-.031f,end*.20f)*scale;
                 Vector3 wrist=elbow+V(side*.53f,-.045f,-.27f)*scale;
-                m.Beam(shoulder,elbow,.235f*scale,TurtleSkin);
-                m.Beam(elbow,wrist,.175f*scale,TurtleSkin);
-                m.Oval(wrist,V(.34f,.135f,.27f)*scale,TurtleSkin,side*7);
+                paddle.Beam(Vector3.zero,elbow,.235f*scale,TurtleSkin);
+                paddle.Beam(elbow,wrist,.175f*scale,TurtleSkin);
+                paddle.Oval(wrist,V(.34f,.135f,.27f)*scale,TurtleSkin,side*7);
                 for(int claw=-1;claw<=1;claw++)
-                    m.Beam(wrist+V(side*.18f,-.02f,claw*.12f)*scale,
+                    paddle.Beam(wrist+V(side*.18f,-.02f,claw*.12f)*scale,
                         wrist+V(side*(.4f-.045f*Mathf.Abs(claw)),-.075f,claw*.15f)*scale,.042f,Belly,6);
+                paddles[limb]=paddle.Finish("Turtle paddle",material,turtle);
+                paddles[limb++].localPosition=shoulder;
             }
         }
-        return m.Finish("Giant river turtle",material,root);
+        paddles[4]=head.Finish("River turtle neck",material,turtle);
+        return turtle;
     }
 
-    public static Transform Crocodile(Material material,Transform root)
+    public static Transform Crocodile(Material material,Transform root,out Transform tailFin)
     {
         var m=new DioramaMesh();
-        Body(m,new[]{V(.57f,.06f,-2.34f),V(.50f,.12f,-1.96f),V(.22f,.16f,-1.45f),V(.05f,.19f,-.96f),
+        var fin=new DioramaMesh();
+        Body(fin,new[]{V(.57f,.06f,-2.34f),V(.50f,.12f,-1.96f),V(.22f,.16f,-1.45f),
+            V(.05f,.19f,-.96f),V(0,.22f,-.75f)},new[]{new Vector2(.021f,.025f),new Vector2(.095f,.10f),
+            new Vector2(.18f,.14f),new Vector2(.33f,.20f),new Vector2(.36f,.218f)},CrocBack,Belly,18);
+        Body(m,new[]{V(.05f,.19f,-.96f),
             V(0,.22f,-.50f),V(0,.22f,.05f),V(0,.25f,.48f),V(0,.24f,.72f),V(0,.25f,.89f),
             V(0,.21f,1.13f),V(0,.17f,1.43f),V(0,.18f,1.64f)},
-            new[]{new Vector2(.021f,.025f),new Vector2(.095f,.10f),new Vector2(.18f,.14f),new Vector2(.33f,.20f),
+            new[]{new Vector2(.33f,.20f),
             new Vector2(.57f,.29f),new Vector2(.70f,.28f),new Vector2(.54f,.23f),new Vector2(.49f,.23f),
             new Vector2(.51f,.22f),new Vector2(.35f,.13f),new Vector2(.26f,.085f),new Vector2(.27f,.075f)},CrocBack,Belly,16);
         for(int i=0;i<10;i++)
@@ -147,13 +159,13 @@ internal static class MangroveAnimals
             float ridgeX=Mathf.Lerp(.06f,.27f,relative);
             float tail=Mathf.Max(0,-z-.72f)*.35f;
             for(int side=-1;side<=1;side+=2)
-                m.Point(V(tail+side*ridgeX,.24f+.19f*relative,z),V(.085f,.105f,.16f),CrocSide,side*9,5);
+                (z<-.82f?fin:m).Oval(V(tail+side*ridgeX,.24f+.19f*relative,z),V(.091f,.106f,.143f),CrocSide,side*9,10);
         }
         for(int side=-1;side<=1;side+=2)
         {
             m.Oval(V(side*.31f,.405f,.90f),V(.115f,.11f,.18f),CrocBack);
-            m.Oval(V(side*.36f,.437f,.985f),V(.073f,.064f,.057f),Iris);
-            m.Oval(V(side*.38f,.445f,1.015f),V(.023f,.05f,.027f),Pupil);
+            m.Oval(V(side*.36f,.437f,.985f),V(.101f,.096f,.088f),Iris);
+            AnimalArt.Eye(m,V(side*.397f,.448f,1.039f),V(side*.62f,.24f,1),.067f);
             m.Oval(V(side*.135f,.235f,1.565f),V(.056f,.021f,.058f),Pupil);
             m.Beam(V(side*.34f,.17f,1.14f),V(side*.25f,.145f,1.58f),.018f,ShellEdge,5);
             for(int end=-1;end<=1;end+=2)
@@ -167,6 +179,8 @@ internal static class MangroveAnimals
                     m.Beam(foot,foot+V(side*(.09f+toe*.075f),-.012f,.12f-.025f*Mathf.Abs(toe)),.032f,Belly,5);
             }
         }
-        return m.Finish("Mud crocodile",material,root);
+        var croc=m.Finish("Mud crocodile",material,root);
+        tailFin=fin.Finish("Rudder tail",material,croc);
+        return croc;
     }
 }

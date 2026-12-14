@@ -22,25 +22,32 @@ internal sealed class MangroveTrail : ExpeditionMap
     static readonly Color Bark = Ink("84533C"), Leaf = Ink("417D56");
     static readonly Color Gold = Ink("E1B75D"), Cream = Ink("FBE9AF");
     static readonly Vector3[] Sites = { V(11,0,4), V(23,0,-5), V(37,0,6) };
-    readonly Transform turtle, croc, warning;
+    readonly Transform turtle, croc, warning, tailFin;
+    readonly Transform[] paddles=new Transform[5];
+    float animalClock;
     readonly Transform[] reeds = new Transform[2];
     readonly MangroveWildlife wildlife;
     readonly MangroveBeaconGrove grove;
     readonly TrailSignal turtleSign, fordSign;
-    float turtleClock = 8.5f, strikeClock;
-    bool shellOpen, encounterStarted;
+    const float DockPause=3.4f, SwimTime=3f, ShellRadius=1.32f;
+    float turtleClock, rideDelta, strikeClock;
+    bool rider;
+    readonly TrailSignal returnTurtleSign;
+    bool encounterStarted;
 
     public MangroveTrail(Material material, Transform root) : base(material,root)
     {
-        turtleSign=TrailSignal.Create("Turtle crossing sign",material,root,V(TurtleCreek.Mid,0,TurtleCreek.z+1.5f));
+        turtleSign=TrailSignal.Create("Turtle crossing sign",material,root,V(TurtleCreek.west-.6f,0,TurtleCreek.z+1.5f));
+        returnTurtleSign=TrailSignal.Create("Return turtle crossing",material,root,V(TurtleCreek.east+.6f,0,TurtleCreek.z+1.5f));
         fordSign=TrailSignal.Create("Crocodile ford sign",material,root,V(Ford.Mid,0,Ford.z-1.45f));
         fordSign.Show(true);
         TrailSignal.Create("Dry root sign",material,root,V(RootCreek.Mid,0,RootCreek.z+1.4f)).Show(true);
         var map = new DioramaMesh();
         var water=new DioramaMesh();
-        water.Block(V(18,-.91f,0),V(280,.4f,240),Ink("3D9A92"));
+        water.Block(V(18,-.91f,0),V(620,.4f,620),Ink("3D9A92"));
         water.Finish("Mangrove creek water",Resources.Load<Material>("CreekWater"),root);
         MangroveTerrain.Build(map);
+        CoastalBend.Roots.Plant(map,3);
 
         // Interlocking tree roots rise gently in the middle and run into the toes of both banks.
         for(int rootIndex=-3;rootIndex<=3;rootIndex++)
@@ -52,14 +59,19 @@ internal sealed class MangroveTrail : ExpeditionMap
                 float x=Mathf.Lerp(RootCreek.west-.4f,RootCreek.east+.4f,t);
                 float z=RootCreek.z+rootIndex*.365f+.11f*Mathf.Sin(t*Mathf.PI*2+rootIndex)*Mathf.Sin(t*Mathf.PI);
                 Vector3 node=V(x,RootHeight(x)-.195f,z);
-                if(k>0) map.Beam(last,node,.228f,rootIndex%2==0?Bark:Ink("AA7951"),9);
+                if(k>0)
+                {
+                    Color wood=rootIndex%2==0?Bark:Ink("AA7951");
+                    map.Beam(last,node,.228f,wood,12);
+                    map.Oval(node,Vector3.one*.229f,wood,0,9);
+                }
                 last=node;
             }
         }
         for(int i=0;i<7;i++)
         {
             float x=Ford.west+.42f+i*.68f,z=Ford.z+.54f*Mathf.Sin(i*2.5f);
-            map.Oval(Ground(x,z)-Vector3.up*.04f,V(.39f,.12f,.25f+.08f*(i%2)),Ink("ADA17E"),0,9);
+            StorybookStone.Build(map,Ground(x,z)-Vector3.up*.04f,V(.39f,.12f,.25f+.08f*(i%2)),Ink("ADA17E"),0);
         }
         foreach(var creek in Creeks)
         {
@@ -78,22 +90,45 @@ internal sealed class MangroveTrail : ExpeditionMap
 
         // Irregular groves frame the open creek mouths and leave the landings visible.
         foreach(Vector2 spot in new[]{new Vector2(-1.7f,-7.2f),new Vector2(.4f,-8.4f),
-            new Vector2(10.9f,-6.9f),new Vector2(12.7f,-7.6f),new Vector2(9.5f,8.2f),
+            new Vector2(10.9f,-6.9f),new Vector2(12.7f,-7.6f),new Vector2(11.5f,8.2f),
             new Vector2(22.2f,7.5f),new Vector2(24.7f,6.6f),new Vector2(35.5f,-7.3f),
             new Vector2(37.1f,-6.9f),new Vector2(34.6f,8.15f)})
             MangroveForest.Tree(map,Ground(spot.x,spot.y),Mathf.RoundToInt(spot.x*3+spot.y));
-        Vector3 lanternTree=Ground(-1.8f,2.4f);
+        Vector3 lanternTree=Ground(-1.8f,4.15f);
         MangroveForest.Tree(map,lanternTree,7);
         map.Beam(lanternTree+V(0,2,0),lanternTree+V(1.9f,2.8f,0),.16f,Bark);
         map.Beam(lanternTree+V(1.6f,2.65f,0),lanternTree+V(1.6f,2.2f,0),.04f,Bark);
         map.Oval(lanternTree+V(1.6f,1.96f,0),V(.3f,.38f,.3f),Cream);
+        // A bowed leaf roof sits above the three saved lanterns at the arrival dock.
+        // Keep the face open for the returning courier and the crossing signs.
+        for(int rib=-5;rib<=5;rib++)
+        {
+            float offset=rib*.41f;
+            var center=V(1.8f,3.75f-.062f*offset*offset,-2.52f+offset);
+            map.Oval(center,V(.69f,.21f,.30f),rib%2==0?Leaf:Ink("62A85F"),0,12);
+            if(rib%2==0)
+                map.Oval(center+V(.13f,.14f,0),V(.39f,.14f,.19f),Ink("9BD663"),0,9);
+        }
+        foreach(float z in new[]{-4.45f,-.66f})
+        {
+            // Lash the curved leaf roof to forked timber posts and a carved lotus finial.
+            var knob=V(1.8f,3.64f,z);
+            for(int side=-1;side<=1;side+=2)
+                map.Beam(knob+V(0,-1.03f,0),knob+V(side*.52f,-.16f,0),.077f,Bark);
+            for(int knot=0;knot<3;knot++)
+                map.Disc(knob+V(0,-.75f+knot*.076f,0),V(.197f,.035f,.197f),Cream,10);
+            StorybookPlants.Blossom(map,knob+Vector3.up*.055f,.43f,z,Ink("FFAE8E"));
+            map.Oval(knob,V(.19f,.23f,.19f),Gold);
+            map.Oval(knob+V(0,-.38f,0),V(.22f,.19f,.22f),Bark);
+        }
         MangroveTerrain.Backdrop(map);
         MangroveUnderstory.Build(map);
         MangroveWildlife.BuildHabitats(map,Sites[1],Sites[2]);
         map.Finish("Mangrove banks and dry root crossing",Resources.Load<Material>("BiomeGround"),root);
-        turtle=MangroveAnimals.Turtle(material,root);
-        turtle.localPosition=V(TurtleCreek.Mid,.08f-.7f,TurtleCreek.z+4);
-        croc=MangroveAnimals.Crocodile(material,root);
+        turtle=MangroveAnimals.Turtle(material,root,paddles);
+        turtle.localScale=V(.48f,1,.65f);
+        turtle.localPosition=V(TurtleCreek.west+1,.08f,TurtleCreek.z);
+        croc=MangroveAnimals.Crocodile(material,root,out tailFin);
         croc.localPosition=V(Ford.west+1.25f,-.62f,Ford.z-3.5f);
         croc.localRotation=Quaternion.Euler(0,90,0);
 
@@ -142,6 +177,11 @@ internal sealed class MangroveTrail : ExpeditionMap
 
     public static Vector3 Waypoint(Vector3 from,Vector3 target)
     {
+        return CoastalBend.Roots.Guide(from,CreekTurn(from,target));
+    }
+
+    static Vector3 CreekTurn(Vector3 from,Vector3 target)
+    {
         bool eastbound=target.x>from.x;
         for(int i=0;i<Creeks.Length;i++)
         {
@@ -162,8 +202,15 @@ internal sealed class MangroveTrail : ExpeditionMap
         if(encounterStarted && strikeClock<WarningTime && TouchesCrocodile(p)) return false;
         foreach(var creek in Creeks)
             if(creek.Between(p) && Mathf.Abs(p.z-creek.z)<=creek.halfWidth)
-                return creek.west!=TurtleCreek.west || shellOpen;
-        return MangroveTerrain.OnBank(p.x,p.z);
+                return creek.west!=TurtleCreek.west || OnShell(p);
+        return !CoastalBend.Roots.Blocks(p) && MangroveTerrain.OnBank(p.x,p.z);
+    }
+
+    bool OnShell(Vector3 p)
+    {
+        float u=(p.x-turtle.localPosition.x)/ShellRadius;
+        float v=(p.z-TurtleCreek.z)/1.14f;
+        return u*u+v*v<=1;
     }
 
     bool TouchesCrocodile(Vector3 pos)
@@ -175,6 +222,9 @@ internal sealed class MangroveTrail : ExpeditionMap
 
     public override Vector3 Move(Vector3 from,Vector3 delta)
     {
+        if(rider && TurtleCreek.Between(from))
+            from.x=Mathf.Clamp(from.x+rideDelta,TurtleCreek.west,TurtleCreek.east);
+        rideDelta=0;
         // Sample the route so a long frame cannot step over the whole channel.
         int steps=Mathf.Max(1,Mathf.CeilToInt(delta.magnitude/.45f));
         Vector3 step=delta/steps;
@@ -190,7 +240,7 @@ internal sealed class MangroveTrail : ExpeditionMap
             from.y=RootHeight(from.x);
         if(TurtleCreek.Between(from) && Mathf.Abs(from.z-TurtleCreek.z)<=TurtleCreek.halfWidth)
         {
-            float u=(from.x-TurtleCreek.Mid)/3.18f,v=(from.z-TurtleCreek.z)/2.07f;
+            float u=(from.x-turtle.localPosition.x)/(3.18f*.48f),v=(from.z-TurtleCreek.z)/(2.07f*.65f);
             from.y=.08f-.32f+.38f*(1-u*u-v*v)+.03f;
         }
         return from;
@@ -200,12 +250,31 @@ internal sealed class MangroveTrail : ExpeditionMap
     {
         wildlife.Tick(dt,pos,stage,carrying);
         grove.Tick(dt,pos);
-        bool aboard=TurtleCreek.Between(pos) && Mathf.Abs(pos.z-TurtleCreek.z)<=TurtleCreek.halfWidth;
-        if(!aboard) turtleClock=Mathf.Repeat(turtleClock+dt,11f);
-        shellOpen=turtleClock<6f || aboard;
-        turtleSign.Show(shellOpen);
-        float dive=shellOpen?0:Mathf.Sin((turtleClock-6f)*Mathf.PI/5f);
-        turtle.localPosition=V(TurtleCreek.Mid,.08f-.7f*dive,TurtleCreek.z+4f*dive);
+        rider=TurtleCreek.Between(pos) && OnShell(pos);
+        float leg=DockPause+SwimTime;
+        turtleClock=Mathf.Repeat(turtleClock+dt,2*leg);
+        bool eastbound=turtleClock<leg;
+        float progress=Mathf.SmoothStep(0,1,Mathf.InverseLerp(DockPause,leg,turtleClock%leg));
+        float nextX=Mathf.Lerp(TurtleCreek.west+1,TurtleCreek.east-1,eastbound?progress:1-progress);
+        rideDelta=nextX-turtle.localPosition.x;
+        turtle.localPosition=V(nextX,.08f,TurtleCreek.z);
+        // Move the limbs beneath the rideable shell, leaving the deck and
+        // both crossing times exactly aligned with the navigation surface.
+        animalClock+=dt;
+        float effort=Mathf.Sin(Mathf.PI*progress);
+        for(int i=0;i<4;i++)
+        {
+            float phase=animalClock*5+(i==1 || i==2?Mathf.PI:0);
+            float side=i<2?-1:1;
+            paddles[i].localRotation=Quaternion.Euler(0,side*(5+23*effort)*Mathf.Sin(phase),
+                side*(-5+(4+10*effort)*Mathf.Cos(phase)));
+        }
+        var neck=Quaternion.Euler(3*Mathf.Sin(animalClock*2),(eastbound?1:-1)*effort*15,0);
+        var neckBase=V(0,-.33f,1.46f);
+        paddles[4].localRotation=neck;
+        paddles[4].localPosition=neckBase-neck*neckBase;
+        turtleSign.Show(nextX<=TurtleCreek.west+1.08f);
+        returnTurtleSign.Show(nextX>=TurtleCreek.east-1.08f);
 
         // Start the first warning at the landing so time spent fetching the egg cannot skip it.
         if(!carrying || stage!=2 || pos.x<=Ford.west) encounterStarted=false;
@@ -229,6 +298,10 @@ internal sealed class MangroveTrail : ExpeditionMap
         else if(winding) croc.localPosition=Vector3.Lerp(reedBed,coiled,Mathf.Clamp01(strikeClock/.4f));
         else if(lunging) croc.localPosition=Vector3.Lerp(coiled,farEnd,across);
         else croc.localPosition=Vector3.Lerp(farEnd,reedBed,Mathf.Clamp01((strikeClock-WarningTime-LungeTime)/1.7f));
+        var tailBase=V(.04f,.19f,-.9f);
+        float bend=lunging?21*Mathf.Sin(across*2*Mathf.PI):winding?-15:7*Mathf.Sin(animalClock*3);
+        tailFin.localRotation=Quaternion.Slerp(tailFin.localRotation,Quaternion.Euler(0,bend,0),1-Mathf.Exp(-17*dt));
+        tailFin.localPosition=tailBase-tailFin.localRotation*tailBase;
         return lunging && TouchesCrocodile(pos);
     }
 
@@ -239,7 +312,7 @@ internal sealed class MangroveTrail : ExpeditionMap
         return stage switch
         {
             0=>"Cross the dry root. Find the kingfisher feather.",
-            1=>"Wait for the turtle. Cross its shell to find the otter shell.",
+            1=>"Step onto the turtle. Ride to the shell skiff.",
             _=>"Wade through the reeds to find the turtle egg."
         };
     }

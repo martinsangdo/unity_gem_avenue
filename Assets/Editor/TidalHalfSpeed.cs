@@ -24,6 +24,7 @@ internal static class TidalHalfSpeed
         var tick=(Action<float>)map.GetMethod("Tick").CreateDelegate(typeof(Action<float>),islands);
         var dryBank=(Func<Vector3,Vector3>)map.GetMethod("DryBank").CreateDelegate(typeof(Func<Vector3,Vector3>),islands);
         var move=(Func<Vector3,Vector3,Vector3>)map.GetMethod("Move").CreateDelegate(typeof(Func<Vector3,Vector3,Vector3>),islands);
+        var guide=(Func<Vector3,Vector3>)type.GetMethod("GuideBearingTarget",fields).CreateDelegate(typeof(Func<Vector3,Vector3>),raid);
         var hunt=(Action)type.GetMethod("StepHunt",fields).CreateDelegate(typeof(Action),raid);
         var region=(Transform)Field("archipelago");
         var warning=region.Find("Wildlife warning");
@@ -32,6 +33,10 @@ internal static class TidalHalfSpeed
         var walk=tidalSign.Find("Walk footprints").gameObject;
         var sites=(Transform[])Field("finds");
         const float dt=.04f;
+        var west=new Vector3(-12,0,0);
+        if(move(west,Vector3.right*3).x>=-10.5f) throw new Exception("Straight walk bypassed the reef");
+        west.z=-2.95f;
+        if(move(west,Vector3.right*3).x< -9.1f) throw new Exception("Reef opening is blocked");
         for(int site=0;site<sites.Length;site++)
         {
             if(counts[4+site]!=0) throw new Exception("Treasure already delivered before its route");
@@ -66,6 +71,11 @@ internal static class TidalHalfSpeed
                 {
                     Vector3 delta=new Vector3(x-runner.position.x,0,z-runner.position.z);
                     if(delta.sqrMagnitude<.0001f || stopOnPickup && pickedUp) return;
+                    if(site==0)
+                    {
+                        delta=guide(new Vector3(x,0,z))-runner.position;
+                        delta.y=0;
+                    }
                     Step(delta);
                 }
                 throw new Exception($"Tidal route {site+1} stalled at {runner.position}, aiming for ({x},{z})");
@@ -112,6 +122,10 @@ internal static class TidalHalfSpeed
             Go(home.x,home.z);
             if(Held()!=-1 || counts[site+4]!=1 || site>=2 && (!evaded || missDistance<=.85f))
                 throw new Exception("Half-speed delivery or wildlife dodge failed on treasure "+site);
+            hunt();
+            var pairs=(Transform[])Field("dockPairs");
+            if(!pairs[site].gameObject.activeInHierarchy || pairs[site].childCount<2)
+                throw new Exception("Missing discovery pair at the dock for treasure "+site);
             Debug.Log($"TIDAL HALF-SPEED: delivered treasure {site+1}" +
                 (evaded?$", cleared wildlife landing point by {missDistance:F2} units":""));
         }

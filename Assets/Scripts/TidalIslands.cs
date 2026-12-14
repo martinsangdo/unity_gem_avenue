@@ -65,17 +65,46 @@ internal sealed class TidalIslands
     public static void Ferry(Material mat,Transform parent,Vector3 landing)
     {
         var m=new DioramaMesh();
-        m.Block(V(0,.04f,0),V(3.4f,.18f,2.5f),Wood);
-        m.Block(V(0,.22f,-1.9f),V(3.6f,.54f,3.4f),Teal);
-        m.Block(V(0,.55f,-2),V(3.4f,.18f,3.1f),White);
+        for(int j=-3;j<=3;j++)
+            m.SoftBox(V(j*.48f,.04f,0),V(.476f,.18f,2.5f),j%2==0?Wood:Ink("AA7053"),.08f);
+        // Broad stern, tapered bow and a rolled gunwale with a cream waterline.
+        m.Sculpt(32,8,(row,a)=>
+        {
+            float radius=row switch {1=>.75f,2=>.89f,3=>.98f,4=>1,5=>.98f,6=>.88f,_=>0};
+            float y=row switch {0=>-.15f,1=>-.08f,2=>.12f,3=>.38f,4=>.51f,5=>.58f,_=>.64f};
+            float fore=Mathf.Sin(a);
+            var p=V(Mathf.Cos(a)*(1.79f+.23f*fore)*radius,y,-1.96f+fore*1.97f*radius);
+            return (p,row<3?Teal:row==3?Ink("176E7A"):White);
+        });
         for(int i=-1;i<=1;i+=2)
         {
-            m.Block(V(i*1.3f,1.16f,-2.4f),V(.14f,1.28f,.14f),Wood);
-            m.Block(V(i*1.6f,.84f,-2),V(.1f,.36f,2.4f),Red);
+            m.Disc(V(i*1.3f,1.16f,-2.4f),V(.092f,.64f,.092f),Wood,12);
+            for(int j=-2;j<=2;j++)
+            {
+                float z=j*.49f;
+                var foot=V(i*(1.65f+.11f*z-.24f*z*z),.47f,-1.96f+z);
+                m.Beam(foot,foot+Vector3.up*.43f,.061f,Wood);
+                if(j<2)
+                {
+                    float next=z+.49f;
+                    m.Beam(foot+Vector3.up*.43f,V(i*(1.65f+.11f*next-.24f*next*next),.9f,-1.96f+next),.087f,Red);
+                }
+            }
+            // Round fenders break up the silhouette and mark the docked side.
+            for(int j=0;j<3;j++)
+                m.Oval(V(i*1.76f,.29f,-1.05f-.81f*j),V(.16f,.24f,.24f),White,0,10);
         }
-        m.Block(V(0,1.91f,-2.4f),V(3.2f,.21f,1.7f),Red);
-        m.Block(V(0,2.4f,-2.5f),V(.09f,1.0f,.09f),Wood);
-        m.Block(V(.31f,2.68f,-2.5f),V(.57f,.32f,.07f),Teal);
+        for(int k=-3;k<=3;k++)
+        {
+            var cloth=k%2==0?Red:White;
+            m.SoftBox(V(k*.446f,2.044f-.023f*k*k,-2.4f),V(.482f,.21f,1.72f),cloth,.099f,
+                Quaternion.Euler(0,0,-5.85f*k));
+            for(int side=-1;side<=1;side+=2)
+                m.Oval(V(k*.446f,1.91f-.023f*k*k,-2.4f+side*.79f),V(.24f,.18f,.094f),cloth,-5.85f*k,10);
+        }
+        m.Disc(V(0,2.48f,-2.5f),V(.055f,.5f,.055f),Wood,10);
+        SuneggArt.Canvas(m,V(0,2.57f,-2.5f),Vector3.up*.32f,Vector3.right*.63f,Teal,White);
+        m.Oval(V(0,3,-2.5f),Vector3.one*.107f,Sand);
         m.Finish("Harbor ferry",mat,parent).position=landing;
     }
 
@@ -83,7 +112,7 @@ internal sealed class TidalIslands
     {
         var m=new DioramaMesh();
         var water=new DioramaMesh();
-        water.Block(V(20,TidalCoast.WaterY-.25f,0),V(310,.5f,235),Ink("4ABBD1"));
+        water.Block(V(20,TidalCoast.WaterY-.25f,0),V(620,.5f,620),Ink("4ABBD1"));
         water.Finish("Tidal water",Resources.Load<Material>("TidalWater"),root);
         TidalCoast.Build(Resources.Load<Material>("BiomeGround"),root);
         for(int i=0;i<Centers.Length;i++)
@@ -100,14 +129,27 @@ internal sealed class TidalIslands
             for(int k=0;k<8;k++)
             {
                 float bx=x+(k%4-1.5f)*4.1f, bz=(k<4?-1:1)*(4.5f+k%2);
-                if(i==0 && Mathf.Abs(bx+15)<6) continue;
+                if(i==0 && (Mathf.Abs(bx+15)<6 || bx>-10)) continue; // Keep both reef approaches open.
                 bool crate=k%3==0;
                 if(!crate) {
-                    m.Oval(V(bx,.38f,bz),V(1,.81f,.76f),Stone,k*7,8);
-                    m.Oval(V(bx+.45f,.20f,bz+.37f),V(.53f,.41f,.43f),Ink("A3AD9E"),13,7);
+                    StorybookStone.Build(m,V(bx,.33f,bz),V(1,.81f,.76f),Stone,k%3*9-8);
+                    StorybookStone.Build(m,V(bx-.62f,.19f,bz-.29f),V(.49f,.37f,.52f),Ink("93ACA8"),-8);
+                    StorybookPlants.Rosette(m,V(bx-.57f,.42f,bz-.34f),k,.54f,Ink("318575"),Ink("A4D774"),7);
+                    for(int j=0;j<3;j++)
+                        m.Oval(V(bx-.28f+j*.17f,.92f+.07f*j,bz-.32f),V(.12f,.067f,.14f),Ink("BDD2BD"),9,9);
+                    StorybookStone.Build(m,V(bx+.45f,.20f,bz+.37f),V(.53f,.41f,.43f),Ink("A3AD9E"),13);
                 } else {
-                    m.Block(V(bx,.48f,bz),V(1.7f,.96f,1.4f),Wood);
-                    m.Block(V(bx+.15f,1.10f,bz),V(1.12f,.32f,1.05f),Sand);
+                    m.SoftBox(V(bx,.48f,bz),V(1.7f,.96f,1.4f),Wood,.17f);
+                    m.SoftBox(V(bx,.99f,bz),V(1.73f,.34f,1.43f),Sand,.15f);
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        var handle=V(bx+side*.87f,.58f,bz);
+                        m.SoftBox(handle,V(.13f,.32f,.68f),Teal,.06f);
+                        m.SoftBox(handle+Vector3.right*(side*.05f),V(.12f,.14f,.49f),Ink("654537"),.055f);
+                        m.SoftBox(V(bx+side*.52f,.57f,bz),V(.138f,1.21f,1.464f),Teal,.065f);
+                        m.SoftBox(V(bx,.76f,bz+side*.716f),V(.36f,.41f,.073f),White,.035f);
+                        m.Oval(V(bx,.77f,bz+side*.763f),V(.08f,.103f,.038f),Wood,0,9);
+                    }
                 }
                 barriers.Add(Footprint(bx,bz,2.3f,2));
             }
@@ -116,6 +158,7 @@ internal sealed class TidalIslands
             {
                 float gx=x+(float)growth.NextDouble()*27-13.5f, gz=(float)growth.NextDouble()*40-20;
                 if(Mathf.Abs(gz)<2 || Mathf.Abs(Mathf.Abs(gz)-10)<2 || Mathf.Abs(Mathf.Abs(gx-x)-8)<1.6f) continue;
+                if(i==0 && Mathf.Abs(gx-x)<4.2f && Mathf.Abs(gz)<8f) continue;
                 float h=TidalCoast.Height(gx,gz);
                 if(h>TidalCoast.WaterY+.3f)
                     TidalCoast.DuneGrass(m,V(gx,h,gz),patch*1.9f,.72f+.21f*(patch%4));
@@ -129,18 +172,37 @@ internal sealed class TidalIslands
             float x=Channels[j];
             tideSigns[j]=TrailSignal.Create("Tidal crossing sign",mat,root,V(x,.1f,12));
             TrailSignal.Create("Permanent bridge sign",mat,root,V(x,.1f,-12)).Show(true);
+            // Both branches start at one fork on the approach bank.
+            foreach(float side in new[]{-1f,1f})
+                for(int step=0;step<8;step++)
+                {
+                    float t=step/7f, px=x-8+4*t, pz=side*10*t;
+                    float ground=TidalCoast.Height(px,pz);
+                    m.Oval(V(px,ground+.035f,pz),V(.43f,.07f,.70f),side<0?Wood:Sand);
+                }
             foreach(float z in new[]{-10f,10f})
             {
                 var planks=new DioramaMesh();
-                for(int k=-4;k<=4;k++) planks.Block(V(k*.83f,0,0),V(.8f,.20f,3.6f),k%2==0?Wood:Sand);
+                for(int k=-4;k<=4;k++)
+                    if(z<0) planks.SoftBox(V(k*.83f,0,0),V(.8f,.20f,3.6f),k%2==0?Wood:Sand,.09f);
+                    else planks.Oval(V(k*.83f,-.08f,0),V(.93f,.19f,1.88f),Sand);
                 var bridge=planks.Finish("Crossing",mat,root);
                 bridge.position=V(x,.07f,z);
                 if(z>0) shortcuts[j]=bridge;
-                for(int side=-1;side<=1;side+=2)
-                    m.Block(V(x,.55f,z+side*1.95f),V(7.3f,.17f,.16f),White);
+                if(z<0) for(int side=-1;side<=1;side+=2)
+                {
+                    var rail=V(x,.55f,z+side*1.95f);
+                    m.Beam(rail-Vector3.right*3.65f,rail+Vector3.right*3.65f,.096f,White,12);
+                    for(int post=-1;post<=1;post++)
+                    {
+                        var at=rail+Vector3.right*(post*3.45f);
+                        m.Disc(at-Vector3.up*.62f,V(.127f,.78f,.127f),Wood,10);
+                        m.Oval(at+Vector3.up*.162f,Vector3.one*.165f,Teal,0,10);
+                    }
+                }
             }
             var marker=new DioramaMesh();
-            marker.Block(V(0,.8f,0),V(7.1f,.22f,.18f),Red);
+            marker.SoftBox(V(0,.8f,0),V(7.1f,.22f,.18f),Red,.082f);
             gates[j]=marker.Finish("High tide marker",mat,root);
             gates[j].position=V(x,0,10);
         }
@@ -151,16 +213,17 @@ internal sealed class TidalIslands
         var pool=Treasures.Sites[1];
         TidalCoast.Pool(m,pool,2.15f,1.40f);
         var wreck=Treasures.Sites[3]+V(1.8f,0,1.8f);
-        m.Block(wreck+V(0,.5f,0),V(3.2f,.45f,1.1f),Wood,Quaternion.Euler(0,18,12));
-        m.Block(wreck+V(.2f,1.55f,0),V(.18f,3,.18f),Wood,Quaternion.Euler(0,0,-15));
-        m.Block(wreck+V(.55f,2.45f,0),V(1.2f,.85f,.08f),White,Quaternion.Euler(0,0,-15));
+        m.SoftBox(wreck+V(0,.5f,0),V(3.2f,.45f,1.1f),Wood,.194f,Quaternion.Euler(0,18,12));
+        m.SoftBox(wreck+V(.2f,1.55f,0),V(.18f,3,.18f),Wood,.084f,Quaternion.Euler(0,0,-15));
+        SuneggArt.Canvas(m,wreck+V(.33f,2.04f,0),V(.23f,.85f,0),V(1.06f,-.26f,0),White,Red);
         barriers.Add(Footprint(wreck.x,wreck.z,3.2f,1.1f));
         for(int i=0;i<4;i++)
         {
             var rock=Treasures.Sites[2]+V(-2+i*1.1f,0,-2.3f);
-            m.Oval(rock,V(.77f,.65f+i*.12f,.85f),Stone);
+            StorybookStone.Build(m,rock,V(.77f,.65f+i*.12f,.85f),Stone);
             barriers.Add(Footprint(rock.x,rock.z,1.5f,1.6f));
         }
+        CoastalBend.Reef.Plant(m,2);
         BuildLandmarks(m);
         m.Finish("Tidal archipelago",mat,root);
         for(int k=0;k<15;k++)
@@ -170,24 +233,26 @@ internal sealed class TidalIslands
             if(bird)
             {
                 creature.Oval(Vector3.zero,V(.23f,.20f,.44f),White);
-                creature.Oval(V(0,.16f,.34f),V(.15f,.15f,.17f),White);
+                creature.Oval(V(0,.16f,.34f),V(.196f,.19f,.19f),White);
                 creature.Oval(V(0,.13f,.54f),V(.064f,.06f,.14f),Ink("DDA745"));
                 creature.Oval(V(0,.05f,-.44f),V(.19f,.045f,.27f),Ink("BCC6C9"));
                 for(int side=-1;side<=1;side+=2)
                 {
-                    creature.Oval(V(side*.13f,.20f,.40f),Vector3.one*.032f,Ink("253039"));
+                    AnimalArt.Eye(creature,V(side*.149f,.20f,.441f),V(side,.15f,.65f),.044f);
+                    creature.Oval(V(side*.158f,.147f,.433f),V(.031f,.021f,.035f),Ink("FFAC83"),0,8);
                     creature.Beam(V(side*.075f,-.12f,-.09f),V(side*.095f,-.19f,-.29f),.026f,Ink("C78F60"),5);
                 }
             }
             else
             {
-                creature.Oval(V(0,.27f,0),V(.38f,.15f,.27f),Ink("AF593D"));
+                creature.Oval(V(0,.27f,0),V(.38f,.15f,.27f),Ink("E6674D"));
                 for(int ridge=-2;ridge<=2;ridge++)
-                    creature.Oval(V(ridge*.12f,.364f,.05f),V(.055f,.032f,.112f),Ink("C78159"),ridge*10,7);
+                    creature.Oval(V(ridge*.12f,.364f,.05f),V(.055f,.032f,.112f),Ink("FFA960"),ridge*10,7);
                 for(int side=-1;side<=1;side+=2)
                 {
                     creature.Beam(V(side*.13f,.31f,.19f),V(side*.17f,.44f,.25f),.038f,Red);
-                    creature.Oval(V(side*.17f,.44f,.25f),Vector3.one*.048f,Ink("302B29"));
+                    creature.Oval(V(side*.17f,.44f,.25f),Vector3.one*.081f,Sand);
+                    AnimalArt.Eye(creature,V(side*.17f,.454f,.29f),V(side*.3f,.25f,1),.055f);
                     creature.Beam(V(side*.24f,.23f,.12f),V(side*.40f,.29f,.32f),.07f,Red);
                     creature.Oval(V(side*.40f,.30f,.34f),V(.105f,.08f,.12f),Red);
                     creature.Oval(V(side*.45f,.33f,.45f),V(.035f,.043f,.09f),Sand);
@@ -222,20 +287,39 @@ internal sealed class TidalIslands
         m.Disc(dock+V(0,.14f,0),V(1.7f,.05f,1.7f),Teal);
         for(int side=-1;side<=1;side+=2)
         {
-            m.Block(dock+V(side*1.4f,1.45f,-2),V(.24f,2.9f,.24f),Wood);
-            m.Block(dock+V(side*1.4f,2.85f,-2),V(.45f,.5f,.45f),Ink("FFDC74"));
+            m.Disc(dock+V(side*1.4f,1.45f,-2),V(.145f,1.45f,.145f),Wood,12);
+            m.Oval(dock+V(side*1.4f,3.36f,-2),V(.23f,.21f,.23f),Sand);
+            m.SoftBox(dock+V(side*1.4f,2.85f,-2),V(.45f,.5f,.45f),Ink("FFDC74"),.21f);
         }
-        m.Block(dock+V(0,3.2f,-2),V(3.4f,.3f,.45f),Teal);
-        var colors=new[]{Ink("21DBC6"),Ink("F6ACD6"),Ink("FFBA48"),Red};
+        // A wave-shaped lintel with a fan shell on both faces of the portico.
+        for(int j=-8;j<=8;j++)
+        {
+            float t=j/8f;
+            var p=dock+V(1.62f*t,3.43f-.28f*t*t,-2);
+            m.SoftBox(p,V(.29f,.29f,.53f),Teal,.13f,Quaternion.Euler(0,0,-18*t));
+            m.Oval(p+V(0,.132f,0),V(.146f,.067f,.28f),Ink("62D8B8"),-18*t,10);
+        }
+        foreach(int side in new[]{-1,1})
+        {
+            var hinge=dock+V(0,3.26f,-2+.288f*side);
+            for(int k=-3;k<=3;k++)
+            {
+                float a=k*.31f;
+                var ray=V(Mathf.Sin(a),Mathf.Cos(a),0);
+                m.Oval(hinge+ray*.278f,V(.103f,.325f,.08f),k%2==0?Sand:White,-a*Mathf.Rad2Deg);
+            }
+            m.Oval(hinge,V(.162f,.14f,.097f),Red);
+            var post=dock+V(1.4f*side,0,-2);
+            for(int j=0;j<3;j++)
+                m.Disc(post+Vector3.up*(.45f+.083f*j),V(.178f,.038f,.178f),Sand,14);
+        }
+        // The beach debris and wildlife point out finds once the courier reaches their habitat.
         for(int i=0;i<Treasures.Sites.Length;i++)
         {
             Vector3 site=Treasures.Sites[i];
-            m.Disc(site+V(0,.13f,0),V(1.6f,.04f,1.6f),colors[i]);
-            m.Disc(site+V(0,.18f,0),V(1.32f,.02f,1.32f),i==1?Teal:Sand);
-            Vector3 mast=site+V(0,0,2);
-            m.Block(mast+V(0,1.8f,0),V(.15f,3.6f,.15f),Wood);
-            m.Block(mast+V(.6f,3.25f,0),V(1.2f,.65f,.12f),colors[i]);
+            m.Oval(site+V(0,.05f,0),V(1.25f,.11f,.95f),i==1?Ink("94C9C0"):Sand);
         }
+        CoastalHorizon.Build(m,CoastalHorizon.Habitat.Reef);
         // Offshore stacks and a wave-cut arch form a rocky horizon beyond the beaches.
         for(int i=0;i<11;i++)
         {
@@ -246,34 +330,45 @@ internal sealed class TidalIslands
         var arch=V(48,-1.25f,-31);
         TidalCoast.Stack(m,arch,1.6f,4.7f,21);
         TidalCoast.Stack(m,arch+V(5.1f,0,0),1.8f,4.8f,22);
-        m.Beam(arch+V(.1f,4.0f,0),arch+V(2.4f,4.9f,.2f),1.04f,Stone,7);
-        m.Beam(arch+V(2.4f,4.9f,.2f),arch+V(5,4.0f,0),1.17f,Stone,7);
+        MangroveForest.Stem(m,new[]{arch+V(-.42f,3.69f,0),arch+V(.35f,4.5f,0),
+            arch+V(1.32f,4.96f,.09f),arch+V(2.48f,5.14f,.21f),arch+V(3.6f,4.93f,.16f),
+            arch+V(4.54f,4.34f,0),arch+V(4.7f,3.8f,0)},new[]{1f,1.1f,.9f,.83f,.96f,1.08f,1.22f},Stone,16);
+        StorybookStone.Build(m,arch+V(2.45f,5.72f,.1f),V(1.43f,.42f,.88f),Grass);
         // A glass beach, a coral lagoon, and a basalt headland break up the island silhouettes.
         for(int i=0;i<12;i++)
         {
             float t=i*.53f;
             Vector3 reef=V(20+5*Mathf.Cos(t),0,10+3.5f*Mathf.Sin(t));
-            m.Beam(reef,reef+V(.18f,1.1f,0),.16f,i%2==0?Red:Ink("BC77AE"));
-            m.Beam(reef+V(.1f,.45f,0),reef+V(-.36f,.85f,0),.12f,Red);
-            Vector3 shard=V(-6+i*.38f,.16f,-3.4f+.45f*Mathf.Sin(i));
-            m.Oval(shard,V(.24f,.066f,.18f),Stone,i*3,7);
+            reef.y=TidalCoast.Height(reef.x,reef.z)-.08f;
+            var coral=i%2==0?Red:Ink("BC77AE");
+            var end=reef+V(.18f,1.1f,0);
+            var fork=reef+V(-.36f,.85f,0);
+            m.Beam(reef,end,.16f,coral,10);
+            m.Beam(reef+V(.1f,.45f,0),fork,.12f,coral,10);
+            m.Oval(end,Vector3.one*.165f,Color.Lerp(coral,White,.24f),0,10);
+            m.Oval(fork,Vector3.one*.126f,Color.Lerp(coral,White,.33f),0,10);
+            float px=-6+i*.38f,pz=-3.4f+.45f*Mathf.Sin(i);
+            var shard=V(px,TidalCoast.Height(px,pz)+.016f,pz);
+            if(i%3==0) TidalCoast.Scallop(m,shard,.27f,t,Sand);
+            else m.Oval(shard,V(.24f,.086f,.18f),i%2==0?Teal:Stone,i-6,11);
         }
         for(int i=0;i<9;i++)
         {
             float x=48+i*1.9f, z=-16-.9f*Mathf.Sin(i);
             float height=2+2.8f*Mathf.Sin(i*Mathf.PI/8);
             float ground=TidalCoast.Height(x,z);
-            m.Disc(V(x,ground+height*.5f,z),V(1.5f,height*.5f,1.45f),Stone,7);
-            m.Disc(V(x,ground+height,z),V(1.5f,.18f,1.45f),Grass,7);
+            m.Rings(V(x,ground-.25f,z),V(1.5f,height+.25f,1.45f),
+                new[]{0f,.25f,.76f,.91f,1f},new[]{1f,.99f,.95f,.85f,.63f},16,Stone);
+            m.Oval(V(x,ground+height-.1f,z),V(1.35f,.41f,1.25f),Grass,0,16);
             barriers.Add(Footprint(x,z,3,2.9f));
         }
         var hull=Treasures.Sites[3]+V(2,0,3);
         for(int i=-3;i<=3;i++)
         {
-            m.Block(hull+V(i*.68f,.62f,1),V(.58f,1.4f,.28f),Wood,Quaternion.Euler(-18,0,i*5));
+            m.SoftBox(hull+V(i*.68f,.62f,1),V(.58f,1.4f,.28f),Wood,.122f,Quaternion.Euler(-18,0,i*5));
         }
         m.Beam(hull+V(-1.8f,.65f,1),hull+V(.6f,4.8f,1),.14f,Wood);
-        m.Block(hull+V(.42f,3.7f,1),V(1.9f,1.35f,.12f),White,Quaternion.Euler(0,0,-16));
+        SuneggArt.Canvas(m,hull+V(-.31f,3.23f,1),V(.77f,1.32f,0),V(1.73f,-.59f,0),White,Teal);
         barriers.Add(Footprint(hull.x,hull.z+1,4.8f,1));
     }
 
@@ -325,7 +420,8 @@ internal sealed class TidalIslands
                 pivot=V(side*.22f,.28f,.15f-(j%3)*.14f);
                 Vector3 knee=V(side*.21f,-.025f,-.035f);
                 mesh.Beam(Vector3.zero,knee,.048f,Red);
-                mesh.Beam(knee,knee+V(side*.13f,-.20f,.045f),.035f,Wood);
+                mesh.Oval(knee,Vector3.one*.057f,Red,0,8);
+                mesh.Beam(knee,knee+V(side*.13f,-.226f,.045f),.035f,Wood);
             }
             else if(species==1)
             {
@@ -337,15 +433,15 @@ internal sealed class TidalIslands
             {
                 name="Swimming tail";
                 pivot=V(0,.26f,-.34f);
-                mesh.Beam(Vector3.zero,V(.07f,-.11f,-.47f),.12f,Wood);
-                mesh.Beam(V(.07f,-.11f,-.47f),V(.18f,-.16f,-.66f),.065f,Wood);
+                Treasures.OtterTail(mesh,Vector3.zero,Ink("955D43"));
             }
             else
             {
                 name="Flight wing";
                 pivot=V(side*.19f,.61f,-.015f);
                 mesh.Oval(V(side*.27f,0,-.065f),V(.33f,.067f,.17f),Ink("273541"));
-                mesh.Oval(V(side*.54f,-.01f,-.17f),V(.21f,.045f,.10f),Ink("364650"));
+                for(int f=0;f<4;f++)
+                    mesh.Oval(V(side*(.45f+.044f*f),-.02f,-.217f+.061f*f),V(.192f,.038f,.057f),Ink(f%2==0?"394563":"253652"),0,10);
             }
             parts[j]=mesh.Finish(name,mat,body);
             parts[j].localPosition=pivot;
@@ -362,9 +458,11 @@ internal sealed class TidalIslands
         {
             body.position=habitats[k]+V(1.4f*sn,.24f*Mathf.Sin(2*t),.65f*cs);
             body.forward=V(1.4f*cs,.48f*Mathf.Cos(2*t),-.65f*sn);
-            float flap=8+32*Mathf.Max(0,Mathf.Sin(t))*Mathf.Sin(12*t);
+            float sweep=Mathf.Max(0,Mathf.Sin(t));
+            float flap=8+32*sweep*Mathf.Sin(12*t);
+            body.Rotate(0,0,13+9*Mathf.Sin(2*t),Space.Self);
             for(int wing=0;wing<2;wing++)
-                joints[k][wing].localRotation=Quaternion.Euler(0,0,(wing*2-1)*flap);
+                joints[k][wing].localRotation=Quaternion.Euler(6*sweep*Mathf.Cos(12*t),(wing*2-1)*7*sweep*Mathf.Cos(12*t),(wing*2-1)*flap);
             return;
         }
         int species=k<15?0:(k-15)/2;
@@ -378,20 +476,23 @@ internal sealed class TidalIslands
             body.rotation=Quaternion.Euler(0,-5.3f,0);
             for(int j=0;j<6;j++)
             {
-                float step=Mathf.Sin(stride+j*Mathf.PI);
+                float phase=stride+j*Mathf.PI;
+                float step=Mathf.Sin(phase);
+                float lift=Mathf.Max(0,Mathf.Cos(phase));
                 int side=j<3?-1:1;
-                joints[k][j].localRotation=Quaternion.Euler(0,step*13,side*(step*17+5));
+                joints[k][j].localRotation=Quaternion.Euler(0,step*17,side*(lift*18-3));
             }
         }
         else if(species==1)
         {
             body.position=TurtlePool+V(2.75f*sn,-.17f+.065f*Mathf.Sin(2*t),1.05f*cs);
             body.forward=V(2.75f*cs,0,-1.05f*sn);
-            float stroke=Mathf.Sin(3*t);
+            body.Rotate(3*Mathf.Sin(3*t-.5f),0,6*cs,Space.Self);
+            float stroke=Mathf.Sin(3*t+.26f*Mathf.Cos(3*t));
             for(int j=0;j<2;j++)
             {
                 int side=j==0?-1:1;
-                joints[k][j].localRotation=Quaternion.Euler(0,side*30*Mathf.Cos(3*t),side*36*stroke);
+                joints[k][j].localRotation=Quaternion.Euler(12*Mathf.Cos(3*t),side*34*Mathf.Cos(3*t),side*36*stroke);
             }
         }
         else if(species==2)
@@ -407,11 +508,11 @@ internal sealed class TidalIslands
             Vector3 wreck=Treasures.Sites[3];
             body.position=wreck+V(3.7f*sn,3.35f+.73f*Mathf.Sin(2*t),2.8f*cs);
             body.forward=V(3.7f*cs,1.46f*Mathf.Cos(2*t),-2.8f*sn);
-            body.Rotate(28,0,12,Space.Self);
+            body.Rotate(28+4*Mathf.Sin(t*2),0,13+8*Mathf.Cos(2*t),Space.Self);
             float flap=Mathf.Sin(17*t);
             float amplitude=Mathf.SmoothStep(.13f,1,Mathf.InverseLerp(-.7f,.1f,Mathf.Sin(.72f*t)));
             for(int j=0;j<2;j++)
-                joints[k][j].localRotation=Quaternion.Euler(0,0,(j==0?-1:1)*(9+56*amplitude*flap));
+                joints[k][j].localRotation=Quaternion.Euler(11*amplitude*Mathf.Cos(17*t),0,(j==0?-1:1)*(9+56*amplitude*flap));
         }
     }
 
@@ -420,7 +521,7 @@ internal sealed class TidalIslands
         bool ground=TidalCoast.Height(p.x,p.z)>TidalCoast.WaterY+.07f;
         foreach(float x in Channels)
             ground|=Within(Footprint(x,-10,7.5f,3.1f),p) || LowTide && Within(Footprint(x,10,7.5f,3.1f),p);
-        if(!ground) return false;
+        if(!ground || CoastalBend.Reef.Blocks(p)) return false;
         foreach(var obstacle in barriers) if(Within(obstacle,p)) return false;
         return true;
     }

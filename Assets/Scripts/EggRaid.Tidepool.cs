@@ -4,8 +4,12 @@ public sealed partial class EggRaid
 {
     static readonly Vector3 HarborDock=new Vector3(-21,0,-10);
     Transform harbor, archipelago;
+    Skybox paintedSky;
     TidalIslands islands;
     readonly Transform[] finds=new Transform[4];
+    readonly Transform[] dockPairs=new Transform[4];
+    Transform peckingBird;
+    float birdHop;
     int carried=-1;
     bool atSea, wildlifePage, visitedIslands;
     string deliveryMessage;
@@ -44,11 +48,36 @@ public sealed partial class EggRaid
             {
                 finds[i]=Treasures.Model(i,false,islandMaterial,archipelago);
                 finds[i].localScale=Vector3.one*1.85f;
+                var pair=Root(Treasures.Names[i]+" discovery",home+new Vector3((i-1.5f)*2,0,2.2f));
+                pair.SetParent(archipelago,true);
+                Treasures.Model(i,true,characterMaterial,pair);
+                var souvenir=Treasures.Model(i,false,islandMaterial,pair);
+                souvenir.localPosition=new Vector3(.68f,.28f,-.25f);
+                dockPairs[i]=pair;
             }
+            peckingBird=Treasures.Model(3,true,characterMaterial,archipelago);
+            peckingBird.name="Sea glass shorebird";
         }
         if(trailRoot) { trailRoot.gameObject.SetActive(false); Destroy(trailRoot.gameObject); }
         pursuer=null; trail=null; parcel=null; holdingParcel=false;
+        view.backgroundColor=DioramaMesh.Ink(expeditionLevel==8 ? "79778F" : expeditionLevel==7 ? "CADFEC" : "AFDDE0");
+        if(!paintedSky)
+        {
+            paintedSky=view.gameObject.AddComponent<Skybox>();
+            paintedSky.material=Resources.Load<Material>("AspenSky");
+        }
+        paintedSky.enabled=expeditionLevel!=8;
+        // Keep distant landforms in the same palette as the horizon.
+        var mist=expeditionLevel switch
+        {
+            5 => "F5BF9C", 6 => "CFE0CA", 7 => "C6E2FB", 8 => "776397",
+            _ => "B5E1E6"
+        };
+        Shader.SetGlobalColor("_StoryMist",DioramaMesh.Ink(mist));
+        view.clearFlags=paintedSky.enabled ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
         if(OnTrail) BuildTrail();
+        BuildScenicTrail();
+        DressForArrival();
         deck.gameObject.SetActive(!OnTrail);
         foreach(var pet in pets) if(pet) pet.gameObject.SetActive(!OnTrail);
         harbor.gameObject.SetActive(!atSea && !OnTrail);
@@ -56,11 +85,13 @@ public sealed partial class EggRaid
         runner.position=OnTrail ? Vector3.zero : home;
         if(atSea || OnTrail)
         {
-            yaw=90;
+            yaw=expeditionLevel>=6 ? 0 : 90;
             runner.rotation=Quaternion.Euler(0,yaw,0);
         }
         cameraFocus=CameraTarget();
         PositionCamera();
+        RefreshCompanion();
+        RefreshVillage();
         if(atSea) StepHunt();
     }
 
@@ -68,8 +99,14 @@ public sealed partial class EggRaid
 
     void StepHunt()
     {
+        bool nearGlass=Vector3.Distance(runner.position,Treasures.Sites[0])<4.5f;
+        birdHop=Mathf.MoveTowards(birdHop,nearGlass?1:0,Time.deltaTime*1.6f);
+        peckingBird.position=Treasures.Sites[0]+new Vector3(.65f+birdHop*1.9f,.08f+.85f*Mathf.Sin(birdHop*Mathf.PI),.1f);
+        float peck=Mathf.Pow(Mathf.Max(0,Mathf.Sin(Time.time*3.4f)),4f);
+        peckingBird.rotation=Quaternion.Euler(16f*peck-8f*Mathf.Sin(2*Mathf.PI*birdHop),-90,0);
         for(int i=0;i<finds.Length;i++)
         {
+            dockPairs[i].gameObject.SetActive(tierCounts[4+i]>0);
             bool available=carried==i || (tierCounts[4+i]==0 || CollectionComplete) && (i!=1 || islands.LowTide);
             finds[i].gameObject.SetActive(available);
             if(!available) continue;
@@ -86,8 +123,8 @@ public sealed partial class EggRaid
             else
             {
                 finds[i].localScale=Vector3.one*1.85f;
-                finds[i].position=Treasures.Sites[i]+Vector3.up*(.8f+.12f*Mathf.Sin(Time.time*2+i));
-                finds[i].rotation=Quaternion.Euler(0,Time.time*36,0);
+                finds[i].position=Treasures.Sites[i]+Vector3.up*(i==0?.17f:.8f+.12f*Mathf.Sin(Time.time*2+i));
+                finds[i].rotation=i==0 ? Quaternion.Euler(8,22,-14) : Quaternion.Euler(0,Time.time*36,0);
             }
         }
         if(islands.HitByWildlife(carried,runner.position))
@@ -109,7 +146,8 @@ public sealed partial class EggRaid
             recentSlots[hatched%recentSlots.Length]=tier;
             hatched++;
             if(!customDisplay) ShowPet(hatched);
-            deliveryMessage=PetName(tier)+" unlocked! Find it in Display pets.";
+            AnnounceFriend(tier);
+            deliveryMessage=PetName(tier)+" unlocked! Tap the paw.";
         }
         else
         {
@@ -144,6 +182,8 @@ public sealed partial class EggRaid
             Tile(2.5f+i*35,-10,7,3,Color.white);
             if(islands.LowTide) Tile(2.5f+i*35,10,7,3,Color.white);
         }
+        var reef=CoastalBend.Reef;
+        Tile(reef.x,(reef.low+reef.high)*.5f,1.6f,reef.high-reef.low,new Color32(50,102,88,255));
         Tile(home.x,home.z,4,4,new Color32(27,222,231,255));
         for(int i=0;i<finds.Length;i++)
             if(carried!=i && finds[i].gameObject.activeSelf)

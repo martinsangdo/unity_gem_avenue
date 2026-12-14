@@ -5,83 +5,123 @@ internal sealed class ExpeditionPursuer
 {
     const float CaptureRadius=.62f;
     readonly int level;
-    readonly Transform[] wings=new Transform[2];
+    readonly Transform[] wings=new Transform[2], tips=new Transform[2];
+    readonly Transform tail;
     const float ExitGrace=1.8f;
     readonly float speed, pickupGrace, spawnGap, shelterGap;
     float grace, clock, orbitAngle;
     bool wasSheltered, leavingShelter;
     Vector3 lastCourierPosition;
+    const float DepartureDuration=1.25f;
+    bool departing;
+    float departureTime;
+    Vector3 departureStart, departureBend, departureEnd;
 
     public Transform Actor { get; }
+    public bool Chasing=>Actor.gameObject.activeSelf && !departing;
 
     public ExpeditionPursuer(int level, Material mat, Transform root)
     {
         this.level=level;
         bool heron=level==3, drake=level==5;
         // Give beginners room to turn on the creek banks and escape at half stick.
-        speed=heron?2.25f:drake?2.55f:2.45f;
-        pickupGrace=heron?2.3f:1.25f;
-        spawnGap=heron?7f:4f;
+        speed=heron?2.1f:drake?2.55f:2.2f;
+        pickupGrace=heron?2.6f:drake?1.25f:2f;
+        spawnGap=heron?7f:drake?4f:6f;
         shelterGap=heron?7f:6f;
-        Color body=Ink(heron?"A5C8C4":drake?"B64C36":"865737");
-        Color edge=Ink(heron?"355F69":drake?"603849":"493848");
+        Color body=Ink(heron?"99D3DA":drake?"D95F45":"A96B3E");
+        Color edge=Ink(heron?"386680":drake?"793953":"5D4160");
         Color accent=Ink(heron?"F6C778":drake?"FFC065":"F1E0A8");
         var model=new DioramaMesh();
-        model.Oval(V(0,0,0),V(.34f,.32f,.64f),body);
+        model.Profile(body,24,(-.319f,.09f,.164f,.09f),(-.211f,.271f,.522f,.06f),
+            (-.03f,.353f,.682f,-.036f),(.149f,.323f,.571f,-.011f),(.275f,.198f,.413f,.041f),
+            (.318f,.08f,.186f,.048f));
+        model.Oval(V(0,-.138f,.21f),V(.273f,.194f,.364f),accent);
         Vector3 head=heron?V(0,.55f,.70f):V(0,.23f,.61f);
         if(heron)
         {
             model.Beam(V(0,.12f,.27f),V(0,.45f,.16f),.15f,body);
             model.Beam(V(0,.45f,.16f),head,.12f,body);
         }
-        model.Oval(head,V(.24f,.23f,.28f),drake?body:accent);
+        model.Oval(head,V(.307f,.284f,.315f),drake?body:accent,0,20);
+        var plume=new DioramaMesh();
         for(int side=-1;side<=1;side+=2)
         {
-            model.Oval(head+V(side*.18f,.07f,.19f),V(.045f,.054f,.046f),edge);
+            AnimalArt.Eye(model,head+V(side*.212f,.063f,.226f),V(side*.78f,0,1),.072f);
+            model.Oval(head+V(side*.252f,-.059f,.179f),V(.061f,.032f,.039f),Ink("FF987A"),side*15);
+            model.Oval(V(side*.139f,-.18f,.28f),V(.11f,.135f,.208f),accent,side*17);
+            if(heron)
+                model.Oval(head+V(side*.116f,.145f,-.204f),V(.067f,.059f,.31f),edge,side*17);
+            else if(drake)
+                model.Oval(head+V(side*.091f,.031f,.446f),V(.029f,.021f,.03f),edge);
+            else
+                model.Oval(head+V(side*.168f,.157f,.198f),V(.091f,.034f,.062f),body,side*9);
             if(heron)
             {
-                model.Beam(V(side*.12f,-.14f,-.22f),V(side*.2f,-.24f,-1.12f),.04f,accent);
-                model.Beam(V(side*.2f,-.24f,-1.12f),V(side*.25f,-.20f,-1.33f),.028f,accent);
+                plume.Beam(V(side*.12f,-.14f,.11f),V(side*.2f,-.24f,-.79f),.04f,accent);
+                plume.Oval(V(side*.21f,-.232f,-.87f),V(.048f,.043f,.162f),accent,0,10);
             }
             else if(drake)
-                model.Beam(head+V(side*.14f,.13f,-.08f),head+V(side*.28f,.46f,-.31f),.075f,accent);
+            {
+                model.Rings(head+V(side*.21f,.291f,-.195f),V(.105f,.237f,.11f),
+                    new[]{-1f,-.74f,.24f,.91f,1f},new[]{0f,1,.73f,.32f,0},14,accent,
+                    Quaternion.FromToRotation(Vector3.up,V(side*.14f,.33f,-.23f)));
+                model.Oval(head+V(side*.26f,.096f,-.104f),V(.147f,.085f,.126f),edge,side*21);
+            }
             else
-                model.Oval(V(side*.12f,-.06f,-.68f),V(.14f,.07f,.41f),accent,side*9);
+                plume.Oval(V(side*.12f,-.06f,-.35f),V(.169f,.07f,.41f),accent,side*9);
         }
         if(drake)
         {
             model.Oval(head+V(0,-.025f,.25f),V(.20f,.13f,.22f),body);
-            model.Beam(V(0,0,-.33f),V(.14f,-.03f,-.88f),.16f,body);
-            model.Beam(V(.14f,-.03f,-.88f),V(.31f,.08f,-1.36f),.085f,body);
-            for(int k=0;k<4;k++) model.Point(V(0,.28f-k*.035f,.21f-k*.23f),V(.1f,.15f,.13f),accent);
+            plume.Sculpt(14,18,(j,a)=>{
+                float t=j/17f,r=j==0?0:.188f*(1-t*t);
+                var arc=V(.21f*t*t,.20f*t*t-.081f*Mathf.Sin(t*Mathf.PI),-1.15f*t);
+                return (arc+r*V(Mathf.Cos(a),Mathf.Sin(a),0),Color.Lerp(body,accent,t*t));
+            });
+            plume.Oval(V(.204f,.188f,-1.119f),V(.091f,.115f,.179f),accent);
+            for(int k=0;k<4;k++) model.Oval(V(0,.28f-k*.035f,.21f-k*.23f),V(.09f,.148f,.108f),accent);
         }
         else
         {
             Vector3 tip=head+V(0,heron?0:-.04f,heron?.76f:.45f);
-            model.Beam(head+V(0,0,.16f),tip,heron?.055f:.09f,Ink("D89743"));
+            var bill=tip-head-V(0,0,.16f);
+            model.Rings(tip-bill*.5f,V(heron?.088f:.119f,bill.magnitude*.5f,heron?.08f:.123f),
+                new[]{-1f,-.56f,.75f,.94f,1f},new[]{1f,.94f,.45f,.26f,0f},16,Ink("EAA244"),
+                Quaternion.FromToRotation(Vector3.up,bill));
             if(!heron) model.Beam(tip,tip+V(0,-.13f,-.02f),.049f,Ink("D89743"));
         }
         Actor=model.Finish(heron?"Mangrove heron":drake?"Ember drake":"Cliff eagle",mat,root);
+        tail=plume.Finish(drake?"Ember tail":heron?"Trailing legs":"Eagle fan",mat,Actor);
+        tail.localPosition=V(0,0,-.33f);
         for(int i=0;i<wings.Length;i++)
         {
             int side=i*2-1;
             var wing=new DioramaMesh();
             wing.Oval(V(side*.49f,0,0),V(.62f,.11f,.38f),body,side*6);
+            var outer=new DioramaMesh();
+            var wrist=V(side*.68f,.05f,0);
             for(int k=0;k<4;k++)
             {
                 float reach=drake?1.46f-k*.18f:1.30f-k*.115f;
-                Vector3 end=V(side*reach,-.035f,.17f-k*.19f);
-                Vector3 joint=V(side*.63f,0,.15f);
+                Vector3 end=V(side*reach,-.035f,.17f-k*.19f)-wrist;
+                Vector3 joint=V(side*.63f,0,.15f)-wrist;
                 if(drake)
                 {
-                    wing.Oval((end+joint)*.5f,V((reach-.48f)*.57f,.052f,.22f),body);
-                    wing.Beam(joint,end,.043f,accent);
+                    outer.Oval((end+joint)*.5f,V((reach-.48f)*.57f,.052f,.22f),body);
+                    outer.Beam(joint,end,.043f,accent);
                 }
                 else
-                    wing.Oval(end,V(heron?.44f:.37f,.055f,.13f),k%2==0?edge:body);
+                {
+                    outer.Oval(end,V(heron?.44f:.37f,.055f,.13f),k%2==0?edge:body);
+                    outer.Oval(V(side*(reach-.41f),.066f,.16f-k*.15f)-wrist,V(.242f,.059f,.106f),
+                        Color.Lerp(edge,body,.65f),side*6,9);
+                }
             }
             wings[i]=wing.Finish("Flight feathers",mat,Actor);
             wings[i].localPosition=V(side*.19f,.09f,-.04f);
+            tips[i]=outer.Finish("Wingtip",mat,wings[i]);
+            tips[i].localPosition=wrist;
         }
         End();
     }
@@ -91,6 +131,8 @@ internal sealed class ExpeditionPursuer
         Vector3 heading=goal-pos;
         heading.y=0;
         heading=heading.sqrMagnitude>.0001f?heading.normalized:Vector3.forward;
+        departing=false;
+        Actor.localScale=Vector3.one;
         grace=pickupGrace;
         leavingShelter=false;
         lastCourierPosition=pos;
@@ -105,6 +147,11 @@ internal sealed class ExpeditionPursuer
     public bool Tick(float dt,Vector3 pos,bool sheltered)
     {
         if(!Actor.gameObject.activeSelf || dt<=0) return false;
+        if(departing)
+        {
+            Leave(dt,pos);
+            return false;
+        }
         Vector3 stride=pos-lastCourierPosition;
         stride.y=0;
         lastCourierPosition=pos;
@@ -156,17 +203,61 @@ internal sealed class ExpeditionPursuer
         return chaseTime>0 && distance<=CaptureRadius && next.y-pos.y<1.55f;
     }
 
+    // The gate drake has its own movement logic but uses this same wing rig.
+    public void AnimateWings(float dt,bool flared)
+    {
+        clock+=dt;
+        Pose(flared);
+    }
+
     void Pose(bool flared)
     {
-        float beat=Mathf.Sin(clock*(level==3?5f:level==4?6f:7f));
+        float phase=clock*(level==3?5f:level==4?6f:7f);
+        float beat=Mathf.Sin(phase);
         float lift=flared?42f+beat*8f:beat*30f;
-        wings[0].localRotation=Quaternion.Euler(0,0,-lift);
-        wings[1].localRotation=Quaternion.Euler(0,0,lift);
+        float sweep=flared?0:9+7*Mathf.Cos(phase);
+        // Wrists lag the shoulder on the downstroke, then fold on recovery.
+        float flex=flared?-9+beat*4:-14*Mathf.Cos(phase)-5;
+        for(int i=0;i<2;i++)
+        {
+            int side=i*2-1;
+            wings[i].localRotation=Quaternion.Euler(beat*6,side*sweep,side*lift);
+            tips[i].localRotation=Quaternion.Euler(0,side*(flared?3:6-6*beat),side*flex);
+        }
+        tail.localRotation=Quaternion.Euler(-7*Mathf.Cos(phase),level==5?18*Mathf.Sin(phase*.61f):4*beat,0);
+    }
+
+    public void Leave(float dt,Vector3 courier)
+    {
+        if(!Actor.gameObject.activeSelf) return;
+        if(!departing)
+        {
+            departing=true;
+            departureTime=0;
+            departureStart=Actor.position;
+            Vector3 outward=Vector3.ProjectOnPlane(departureStart-courier,Vector3.up);
+            outward=outward.sqrMagnitude>.001f?outward.normalized:-Actor.forward;
+            Vector3 side=Vector3.Cross(Vector3.up,outward)*(level==3?1:-1);
+            departureBend=departureStart+side*2.2f+Actor.forward*.65f+Vector3.up*.8f;
+            departureEnd=departureStart+side*5f+outward*3.5f+Vector3.up*4.5f;
+        }
+        departureTime+=Mathf.Max(0,dt);
+        float t=Mathf.Clamp01(departureTime/DepartureDuration);
+        Vector3 first=Vector3.Lerp(departureStart,departureBend,t);
+        Vector3 second=Vector3.Lerp(departureBend,departureEnd,t);
+        Actor.position=Vector3.Lerp(first,second,t);
+        float bank=(level==3?-1:1)*32f*Mathf.Sin(t*Mathf.PI);
+        Actor.rotation=Quaternion.LookRotation(second-first)*Quaternion.Euler(0,0,bank);
+        Actor.localScale=Vector3.one*(1-.68f*Mathf.SmoothStep(0,1,t));
+        clock+=dt;
+        Pose(true);
+        if(t>=1) End();
     }
 
     public void End()
     {
         Actor.gameObject.SetActive(false);
         wasSheltered=false;
+        departing=false;
     }
 }

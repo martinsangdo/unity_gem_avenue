@@ -66,6 +66,7 @@ internal static class TidalCoast
         float curve=Mathf.Sin(dx*.23f+island)*.86f*(1-Ramp(10,14,Mathf.Abs(dx)));
         float track=Mathf.Min(Mathf.Abs(z-curve),Mathf.Abs(Mathf.Abs(z-curve)-10));
         track=Mathf.Min(track,Mathf.Abs(Mathf.Abs(dx+.60f*Mathf.Sin(z*.29f))-8));
+        if(island==0 && z>=8) track=Mathf.Min(track,ScenicTrail.Distance(2,x,z));
         Color field=Color.Lerp(island==0?Grass:island==1?Meadow:Heath,Sand,.13f+.08f*pattern);
         if(island==2 && z< -10) field=Color.Lerp(field,Basalt,.35f*Ramp(10,16,-z));
         Color land=Color.Lerp(Sand,field,Ramp(2.9f,6.8f,d+.9f*pattern)*Ramp(.65f,2.1f,track));
@@ -85,8 +86,8 @@ internal static class TidalCoast
             var a=V(px,heights[x,z],pz); var b=V(px+1,heights[x+1,z],pz);
             var c=V(px,heights[x,z+1],pz+1); var d=V(px+1,heights[x+1,z+1],pz+1);
             if(Mathf.Max(Mathf.Max(a.y,b.y),Mathf.Max(c.y,d.y))<WaterY-.2f) continue;
-            m.Face(a,c,d,colors[x,z],colors[x,z+1],colors[x+1,z+1]);
-            m.Face(a,d,b,colors[x,z],colors[x+1,z+1],colors[x+1,z]);
+            m.SmoothFace(a,c,d,colors[x,z],colors[x,z+1],colors[x+1,z+1]);
+            m.SmoothFace(a,d,b,colors[x,z],colors[x+1,z+1],colors[x+1,z]);
         }
         m.Finish("Sculpted dune beaches",ground,root);
     }
@@ -95,8 +96,24 @@ internal static class TidalCoast
     {
         Color white=Ink("EFE2CA"), red=Ink("A95746"), rail=Ink("4C6869");
         float height=4.7f+island*.35f;
-        m.Rings(foot,V(.99f,height,.99f),new[]{0f,.22f,.5f,.81f},new[]{1f,.84f,.71f,.63f},12,white);
-        m.Rings(foot,V(.99f,height,.99f),new[]{.81f,.84f,.89f},new[]{.64f,.85f,.82f},12,red);
+        m.Rings(foot,V(.99f,height,.99f),new[]{0f,.22f,.5f,.81f},new[]{1f,.84f,.71f,.63f},24,white);
+        m.Rings(foot,V(.99f,height,.99f),new[]{.81f,.84f,.89f},new[]{.64f,.85f,.82f},24,red);
+        var accent=island==0?Ink("DE6551"):island==1?Ink("239F97"):Ink("687DB0");
+        m.Rings(foot,V(1,height,1),new[]{-.04f,.04f,.07f,.09f},new[]{1.08f,1.1f,1.07f,.98f},28,rail);
+        m.Rings(foot,V(1,height,1),new[]{.49f,.51f,.62f,.64f},new[]{.69f,.726f,.695f,.65f},28,accent);
+        var door=foot+V(-.93f,.56f,0);
+        m.SoftBox(door,V(.21f,1.12f,.77f),rail,.09f);
+        m.Oval(door+V(.047f,.52f,0),V(.15f,.38f,.386f),rail);
+        m.Oval(door+V(-.11f,.37f,0),V(.069f,.162f,.162f),Ink("FFDA86"));
+        m.Oval(door+V(-.12f,-.08f,.23f),Vector3.one*.07f,accent);
+        Vector3 Post(int i)=>foot+V(Mathf.Cos(i*Mathf.PI/6),.898f*height,Mathf.Sin(i*Mathf.PI/6));
+        m.Oval(foot+Vector3.up*(.88f*height),V(1.13f,.107f,1.13f),rail,0,24);
+        for(int j=0;j<12;j++)
+        {
+            var top=Post(j)+Vector3.up*.32f;
+            m.Beam(Post(j),top,.031f,rail,6);
+            m.Beam(top,Post(j+1)+Vector3.up*.32f,.042f,accent,7);
+        }
         for(int j=0;j<6;j++)
         {
             float a=j*Mathf.PI/3;
@@ -104,12 +121,18 @@ internal static class TidalCoast
             m.Beam(foot+post+Vector3.up*.89f*height,foot+post+Vector3.up*height,.052f,rail,6);
         }
         m.Oval(foot+Vector3.up*.945f*height,V(.32f,.29f,.32f),Ink("F6CD77"),0,10);
-        m.Point(foot+Vector3.up*(height+.22f),V(.83f,.25f,.83f),island==1?rail:red,0,12);
+        m.Rings(foot+Vector3.up*height,Vector3.one,
+            new[]{-.05f,.03f,.13f,.29f,.48f,.56f},new[]{.74f,.86f,.82f,.65f,.38f,.095f},
+            24,island==1?rail:red);
+        m.Oval(foot+Vector3.up*(height+.6f),Vector3.one*.145f,Ink("FFD474"));
+        var inward=foot+Vector3.forward*(foot.z<0?.79f:-.79f)+Vector3.up*1.64f;
+        m.Oval(inward,Vector3.one*.295f,rail);
+        m.Oval(inward+Vector3.back*.088f,Vector3.one*.242f,Ink("FFDE86"));
     }
 
     public static void Pool(DioramaMesh m,Vector3 center,float width,float depth)
     {
-        const int n=24;
+        const int n=40;
         var bank=new Vector3[n];var lip=new Vector3[n];var inside=new Vector3[n];
         for(int i=0;i<n;i++)
         {
@@ -124,23 +147,23 @@ internal static class TidalCoast
         for(int i=0;i<n;i++)
         {
             int j=(i+1)%n;
-            m.Face(bank[i],lip[i],bank[j],sand,shallows,sand);
-            m.Face(bank[j],lip[i],lip[j],sand,shallows,shallows);
-            m.Face(lip[i],inside[i],lip[j],shallows,deep,shallows);
-            m.Face(lip[j],inside[i],inside[j],shallows,deep,deep);
-            m.Face(inside[i],center+Vector3.up*.12f,inside[j],deep);
-            if(i%4!=0) continue;
+            m.SmoothFace(bank[i],lip[i],bank[j],sand,shallows,sand);
+            m.SmoothFace(bank[j],lip[i],lip[j],sand,shallows,shallows);
+            m.SmoothFace(lip[i],inside[i],lip[j],shallows,deep,shallows);
+            m.SmoothFace(lip[j],inside[i],inside[j],shallows,deep,deep);
+            m.SmoothFace(inside[i],center+Vector3.up*.12f,inside[j],deep);
+            if(i%6!=0) continue;
             var pebble=bank[i];
-            m.Oval(pebble,V(.4f,.19f,.31f),i%8==0?Ink("879285"):Ink("ACAA91"),i*7,8);
+            StorybookStone.Build(m,pebble,V(.4f,.19f,.31f),i%8==0?Ink("879285"):Ink("ACAA91"),i*7);
         }
     }
 
     public static void Stack(DioramaMesh m,Vector3 foot,float radius,float height,int seed)
     {
-        const int sides=9;
+        const int sides=20;
         Vector3 Point(int i,int layer)
         {
-            float a=i*2*Mathf.PI/sides+.17f*seed;
+            float a=(i%sides)*2*Mathf.PI/sides+.17f*seed;
             float band=layer==0?1.22f:layer==1?1:layer==2?.78f:.66f;
             float r=radius*band*(1+.16f*Mathf.Sin(3*a+seed));
             float h=layer==0?0:layer==1?.32f:layer==2?.69f:1f;
@@ -152,9 +175,13 @@ internal static class TidalCoast
             for(int layer=0;layer<3;layer++)
             {
                 Vector3 a=Point(i,layer),b=Point(i+1,layer),c=Point(i,layer+1),d=Point(i+1,layer+1);
-                m.Face(a,c,b,bands[layer]);m.Face(b,c,d,bands[layer]);
+                m.SmoothFace(a,c,b,bands[layer]);m.SmoothFace(b,c,d,bands[layer]);
             }
-            m.Face(Point(i,3),foot+V(-.6f,height+.16f,0),Point(i+1,3),Ink("969F80"));
+            m.SmoothFace(Point(i,3),foot+V(-.6f,height+.16f,0),Point(i+1,3),Ink("90A85F"));
+            if((i+seed)%6!=0) continue;
+            var sprout=Vector3.Lerp(Point(i,3),foot+V(-.6f,height+.16f,0),.38f);
+            m.Oval(sprout,V(.36f,.24f,.31f)*radius,Ink("3F8662"),i,7);
+            m.Oval(sprout+V(.24f,.26f,.12f),V(.27f,.22f,.26f)*radius,Ink("90B95C"),i,6);
         }
     }
 
@@ -168,33 +195,78 @@ internal static class TidalCoast
         Vector3 low=basePoint+Vector3.up*size;
         Vector3 middle=basePoint+Vector3.up*2.25f*size+lean*.26f;
         Vector3 crown=basePoint+Vector3.up*3.7f*size+lean;
-        m.Beam(basePoint-Vector3.up*.23f,low,.255f*size,Ink("827250"),8);
-        m.Beam(low,middle,.205f*size,Ink("9A8460"),8);
-        m.Beam(middle,crown,.155f*size,Ink("A08C65"),8);
+        // Understory stays inside the palm's existing footprint.
+        StorybookPlants.Rosette(m,basePoint-Vector3.up*.04f,twist,1.07f,Ink("266B5B"),Ink("B4CF54"));
+        if(seed%3==0)
+        {
+            var flower=basePoint+V(.28f,.53f,-.19f);
+            m.Beam(basePoint,flower,.035f,Meadow,5);
+            StorybookPlants.Blossom(m,flower,.34f,twist,Ink("F08D87"));
+        }
+        MangroveForest.Stem(m,new[]{basePoint-Vector3.up*.23f,basePoint,low,middle,
+            Vector3.Lerp(middle,crown,.47f)-lean*.05f,crown},
+            new[]{.39f*size,.34f*size,.217f*size,.177f*size,.146f*size,.131f*size},Ink("A28051"),11);
+        for(int ring=0;ring<4;ring++)
+        {
+            var center=Vector3.Lerp(low,middle,ring/4f);
+            float r=(.242f-.011f*ring)*size;
+            m.Oval(center,V(r,.084f,r),Ink("BF9057"),0,10);
+        }
         for(int j=0;j<9;j++)
         {
             Vector3 dir=Radial(twist+j*.698f+Next()*.16f);
             Vector3 side=Vector3.Cross(dir,Vector3.up);
-            float radius=size*(1.54f+Next()*.60f);
-            Vector3 Rib(float t)=>crown+dir*(t*radius)+Vector3.up*size*(1.9f*t-2.80f*t*t);
+            float radius=size*(1.67f+Next()*.70f);
+            Vector3 Rib(float t)=>crown+dir*(t*radius)+Vector3.up*size*((1.9f+.49f*Mathf.Sin(j*2.4f+twist))*t-2.80f*t*t);
             m.Beam(crown,Rib(.45f),.044f*size,Ink("779253"),5);
             m.Beam(Rib(.45f),Rib(.94f),.032f*size,Ink("779253"),5);
             Color dark=Color.Lerp(Ink("346D58"),Ink("508654"),Next()), light=Color.Lerp(dark,Ink("A2BA63"),.57f);
-            for(int k=0;k<6;k++)
+            // A rolled blade, with pairwise cuts in its margin and a curved midrib.
+            // Offset the underside so its smooth normals never cancel the top.
+            for(int s=-1;s<=1;s+=2)
             {
-                float t=.09f+k*.145f;
-                Vector3 near=Rib(t),far=Rib(t+.135f);
-                for(int s=-1;s<=1;s+=2)
+                var a=crown;
+                var b=crown+side*(s*.042f*size);
+                for(int k=1;k<=12;k++)
                 {
-                    float width=(.23f+.28f*Mathf.Sin(t*3.14f))*size;
-                    var tip=far+dir*.21f+side*s*width-Vector3.up*.21f*size;
-                    // Both sides of thin fronds are visible from a low orbit camera.
-                    m.Face(near,tip,far,light);
-                    m.Face(near,far,tip,dark);
+                    float t=k/12f;
+                    float arch=Mathf.Sin(t*Mathf.PI);
+                    float width=(.058f+.414f*arch)*(k%2==0?.84f:1);
+                    var c=Rib(t);
+                    var d=c+(side*(s*width)+dir*(.16f*arch)-Vector3.up*(.18f*arch+.031f))*size;
+                    var lip=Vector3.up*(.035f*size);
+                    if(s>0)
+                    {
+                        m.SmoothFace(a,b,c,light,dark,light);m.SmoothFace(b,d,c,dark,dark,light);
+                        m.SmoothFace(a-lip,c-lip,b,dark);m.SmoothFace(b,c-lip,d,dark);
+                    }
+                    else
+                    {
+                        m.SmoothFace(a,c,b,light,light,dark);m.SmoothFace(b,c,d,dark,light,dark);
+                        m.SmoothFace(a-lip,b,c-lip,dark);m.SmoothFace(b,d,c-lip,dark);
+                    }
+                    a=c;b=d;
                 }
             }
         }
-        for(int j=0;j<3;j++) m.Oval(crown+Radial(j*2.1f)*.18f-Vector3.up*.13f,V(.15f,.19f,.15f)*size,Ink("826748"),0,7);
+        for(int j=0;j<3;j++) m.Oval(crown+Radial(j*2.1f)*.18f-Vector3.up*.13f,V(.192f,.245f,.192f)*size,Ink("92603D"),0,11);
+    }
+
+    // The fan widens away from the hinge, with raised alternating pastel ribs.
+    public static void Scallop(DioramaMesh m,Vector3 foot,float size,float yaw,Color tint)
+    {
+        var forward=V(Mathf.Cos(yaw),0,Mathf.Sin(yaw));
+        var side=Vector3.Cross(Vector3.up,forward);
+        var rim=Color.Lerp(tint,Color.white,.5f);
+        m.Sculpt(20,5,(row,a)=>{
+            float r=row switch {1=>.78f,2=>1,3=>.72f,_=>0};
+            float rib=Mathf.Cos(a*10);
+            float z=r*Mathf.Sin(a);
+            float x=r*Mathf.Cos(a)*(.82f+.35f*z);
+            float h=row switch {0=>-.34f,1=>-.18f,2=>.17f,3=>.41f,_=>.51f};
+            var shell=(side*x+forward*z)*(1+.065f*rib)+Vector3.up*(h+.064f*rib*r);
+            return (foot+shell*size,Color.Lerp(tint,rim,r*(.5f+.5f*rib)));
+        });
     }
 
     public static void DuneGrass(DioramaMesh m,Vector3 foot,float yaw,float size)
@@ -203,11 +275,10 @@ internal static class TidalCoast
         for(int i=0;i<8;i++)
         {
             float a=yaw+i*2.40f;
-            Vector3 radial=V(Mathf.Sin(a),0,Mathf.Cos(a)), across=Vector3.Cross(radial,Vector3.up);
+            Vector3 radial=V(Mathf.Sin(a),0,Mathf.Cos(a));
             var baseLeaf=foot+radial*.14f*size;
             var tip=baseLeaf+(radial*(.25f+.036f*i)+Vector3.up*(.4f+.09f*(i%3)))*size;
-            var l=baseLeaf+across*.063f*size;var r=baseLeaf-across*.063f*size;
-            m.Face(l,r,tip,stem,stem,straw);m.Face(r,l,tip,stem,stem,straw);
+            StorybookPlants.Blade(m,baseLeaf-Vector3.up*.04f,tip,.067f*size,stem,straw);
         }
     }
 }

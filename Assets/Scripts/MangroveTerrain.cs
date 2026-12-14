@@ -5,7 +5,7 @@ using static DioramaMesh;
 internal static class MangroveTerrain
 {
     const float West=-8, South=-15, Step=.5f;
-    const int Columns=105, Rows=61;
+    const int Columns=105, Rows=75;
     static readonly float[] Left={-4,8,20,32}, Right={4,15,27,40};
     static readonly float[] Crossings={2,-3,4};
     static readonly float[,] elevations=new float[Columns,Rows], distances=new float[Columns,Rows];
@@ -50,7 +50,7 @@ internal static class MangroveTerrain
             float d=Mathf.Min(Mathf.Min(x-left,right-x),Mathf.Min(z-south,north-z));
             best=Mathf.Max(best,d);
         }
-        return best;
+        return z>6 ? Mathf.Max(best,1.6f-ScenicTrail.Distance(3,x,z)) : best;
     }
 
     static float Elevation(float x,float z,float shore)
@@ -96,11 +96,15 @@ internal static class MangroveTerrain
         Color wet=Color.Lerp(mud,silt,Ramp(-.94f,.06f,distance+.12f*patches));
         Color dry=Color.Lerp(sand,sedge,Ramp(.42f,2.3f,distance+.62f*patches));
         dry=Color.Lerp(dry,grove,Ramp(.15f,1.1f,height+.16f*patches)*.83f);
-        return Color.Lerp(wet,dry,Ramp(-.04f,.72f,distance+.14f*patches));
+        // A soft band of damp sand describes the rounded bank beside each landing.
+        float lip=1-Ramp(.03f,.56f,Mathf.Abs(distance-.18f+.09f*patches));
+        Color bank=Color.Lerp(wet,dry,Ramp(-.14f,.86f,distance+.14f*patches));
+        return Color.Lerp(bank,sand,.44f*lip);
     }
 
     public static void Backdrop(DioramaMesh m)
     {
+        CoastalHorizon.Build(m,CoastalHorizon.Habitat.Estuary);
         // Disconnected forest cays are visible across open water, outside the playable banks.
         Vector2[] centers={new(-11,24),new(3,-23),new(18,27),new(36,-26),new(48,20),new(57,-18)};
         for(int island=0;island<centers.Length;island++)
@@ -109,22 +113,22 @@ internal static class MangroveTerrain
             float width=5.4f+(island%3)*1.5f,depth=3.6f+island%2;
             Vector3 Ring(int i,float radius,float y)
             {
-                float angle=i*2*Mathf.PI/18;
+                float angle=(i%36)*2*Mathf.PI/36;
                 float bend=1+.14f*Mathf.Sin(angle*3+island)+.07f*Mathf.Cos(angle*5);
                 return V(center.x+width*bend*radius*Mathf.Cos(angle),y,
                          center.y+depth*bend*radius*Mathf.Sin(angle));
             }
             var peak=V(center.x,.86f,center.y);
-            for(int i=0;i<18;i++)
+            for(int i=0;i<36;i++)
             {
                 Vector3 a=Ring(i,1,-1.12f),b=Ring(i+1,1,-1.12f);
                 Vector3 c=Ring(i,.65f,.29f),d=Ring(i+1,.65f,.29f);
-                m.Face(a,c,b,mud,sedge,mud); m.Face(b,c,d,mud,sedge,sedge);
-                m.Face(c,peak,d,sedge,grove,sedge);
+                m.SmoothFace(a,c,b,mud,sedge,mud); m.SmoothFace(b,c,d,mud,sedge,sedge);
+                m.SmoothFace(c,peak,d,sedge,grove,sedge);
             }
             for(int j=0;j<3+island%3;j++)
             {
-                Vector3 foot=Ring(j*5+island,.19f+j*.045f,0);
+                Vector3 foot=Ring((j*5+island)*2,.19f+j*.045f,0);
                 foot.y=Mathf.Lerp(.86f,.29f,(.19f+j*.045f)/.65f)-.07f;
                 MangroveForest.Tree(m,foot,island*11+j*3);
             }
@@ -148,8 +152,8 @@ internal static class MangroveTerrain
                 Vector3 c=V(x,elevations[i,j+1],z+Step),d=V(x+Step,elevations[i+1,j+1],z+Step);
                 // Submerged floor beyond the mud shelf is hidden by the opaque water.
                 if(Mathf.Max(Mathf.Max(a.y,b.y),Mathf.Max(c.y,d.y))<-.86f) continue;
-                mesh.Face(a,c,d,tints[i,j],tints[i,j+1],tints[i+1,j+1]);
-                mesh.Face(a,d,b,tints[i,j],tints[i+1,j+1],tints[i+1,j]);
+                mesh.SmoothFace(a,c,d,tints[i,j],tints[i,j+1],tints[i+1,j+1]);
+                mesh.SmoothFace(a,d,b,tints[i,j],tints[i+1,j+1],tints[i+1,j]);
             }
     }
 }

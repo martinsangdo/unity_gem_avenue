@@ -4,17 +4,19 @@ using static DioramaMesh;
 // Wildlife draws attention to the pick-ups. The turtle and ford signs alone signal when to cross.
 internal sealed class MangroveWildlife
 {
-    readonly Transform bird, otter, hatchling;
+    readonly Transform bird, otter, hatchling, tail;
+    readonly Transform[] flippers=new Transform[2];
     readonly Transform[] wings=new Transform[2];
     readonly Vector3 featherPerch, shellBed;
+    static readonly Vector3 RootPerch=V(6,.62f,2.86f);
     static readonly Vector3 DockPerch=V(1.4f,1.5f,2.7f);
     static readonly Color Cream=Ink("FFE9BB"), Dark=Ink("343337");
-    float clock, flight;
+    float clock, flight, spread;
     int delivered;
 
     public MangroveWildlife(Material material,Transform root,Vector3 feather,Vector3 shell)
     {
-        featherPerch=feather+V(.8f,1.45f,1);
+        featherPerch=feather+V(.10f,1.45f,.12f);
         shellBed=shell+V(-.8f,0,1);
         var perches=new DioramaMesh();
         foreach(Vector3 top in new[]{DockPerch,featherPerch})
@@ -27,9 +29,9 @@ internal sealed class MangroveWildlife
         var plumage=new DioramaMesh();
         plumage.Oval(V(0,0,0),V(.29f,.34f,.46f),Ink("168B99"));
         plumage.Oval(V(0,-.07f,.21f),V(.23f,.26f,.28f),Ink("F2A049"));
-        plumage.Oval(V(0,.30f,.23f),V(.29f,.25f,.28f),Ink("2585AD"));
+        plumage.Oval(V(0,.30f,.23f),V(.318f,.29f,.30f),Ink("2689BE"),0,18);
         // A spear-shaped bill, white throat and bright back stripe read even with folded wings.
-        plumage.Rings(V(0,.27f,.69f),V(.074f,.285f,.08f),new[]{-1f,1f},new[]{1f,0f},8,Dark,Quaternion.Euler(90,0,0));
+        plumage.Rings(V(0,.27f,.69f),V(.074f,.285f,.08f),new[]{-1f,-.59f,.51f,.92f,1f},new[]{.96f,1,.57f,.23f,0f},14,Dark,Quaternion.Euler(90,0,0));
         plumage.Oval(V(0,.16f,.39f),V(.16f,.135f,.108f),Cream);
         plumage.Oval(V(0,.225f,-.225f),V(.105f,.095f,.32f),Ink("55BED0"));
         plumage.Oval(V(0,0,-.48f),V(.15f,.09f,.31f),Ink("2777B0"));
@@ -37,7 +39,9 @@ internal sealed class MangroveWildlife
         {
             plumage.Oval(V(side*.25f,.27f,.19f),V(.055f,.066f,.14f),Ink("D68647"));
             plumage.Oval(V(side*.23f,.26f,.045f),V(.055f,.065f,.09f),Cream);
-            plumage.Oval(V(side*.24f,.33f,.32f),V(.044f,.049f,.05f),Dark);
+            AnimalArt.Eye(plumage,V(side*.267f,.36f,.366f),V(side,.22f,.6f),.072f);
+            plumage.Oval(V(side*.269f,.25f,.326f),V(.036f,.032f,.061f),Ink("FF9669"),0,10);
+            plumage.Oval(V(side*.089f,.53f,.078f),V(.09f,.052f,.18f),Ink("58C6D9"),side*6,10);
             plumage.Beam(V(side*.095f,-.19f,0),V(side*.11f,-.29f,.04f),.028f,Ink("B95A39"),6);
         }
         bird=plumage.Finish("Kingfisher",material,root);
@@ -63,12 +67,10 @@ internal sealed class MangroveWildlife
         fur.Oval(V(0,.50f,.67f),V(.23f,.14f,.14f),Cream);
         fur.Oval(V(0,.58f,.77f),V(.08f,.06f,.06f),Dark);
         fur.Oval(V(0,.37f,.46f),V(.25f,.15f,.26f),Ink("D8B389"));
-        fur.Beam(V(0,.24f,-.38f),V(.095f,.16f,-.82f),.15f,brown);
-        fur.Beam(V(.095f,.16f,-.80f),V(.235f,.17f,-1.10f),.09f,brown);
-        fur.Beam(V(.235f,.17f,-1.10f),V(.31f,.21f,-1.29f),.045f,brown);
         for(int side=-1;side<=1;side+=2)
         {
-            fur.Oval(V(side*.19f,.64f,.63f),V(.044f,.05f,.046f),Dark);
+            AnimalArt.Eye(fur,V(side*.187f,.655f,.644f),V(side*.5f,.25f,1),.061f);
+            fur.Oval(V(side*.263f,.771f,.388f),V(.063f,.063f,.04f),Ink("EDA184"));
             fur.Oval(V(side*.25f,.76f,.34f),V(.09f,.10f,.075f),brown);
             fur.Oval(V(side*.26f,.15f,.24f),V(.13f,.09f,.19f),brown);
             fur.Oval(V(side*.26f,.14f,-.40f),V(.135f,.09f,.24f),brown);
@@ -77,19 +79,37 @@ internal sealed class MangroveWildlife
                     V(side*(.38f+whisker*.023f),.47f+whisker*.053f,.69f-.06f*whisker),.010f,Cream,5);
         }
         otter=fur.Finish("River otter",material,root);
+        var plume=new DioramaMesh();
+        Treasures.OtterTail(plume,Vector3.zero,brown);
+        tail=plume.Finish("Otter rudder",material,otter);
+        tail.localPosition=V(0,.26f,-.44f);
+        tail.localScale=V(1.25f,.95f,1.23f);
 
         var baby=new DioramaMesh();
-        Color moss=Ink("79A866");
+        Color moss=Ink("66BE84");
         baby.Oval(V(0,.15f,0),V(.48f,.25f,.54f),Ink("4A805E"));
-        baby.Oval(V(0,.37f,0),V(.24f,.055f,.29f),Ink("C5CD71"));
+        baby.Oval(V(0,.37f,0),V(.24f,.055f,.29f),Ink("C5DD71"));
+        baby.Oval(V(0,.14f,0),V(.504f,.061f,.55f),Cream);
+        for(int k=0;k<8;k++)
+        {
+            float a=k*Mathf.PI/4;
+            baby.Oval(V(.30f*Mathf.Cos(a),.314f,.34f*Mathf.Sin(a)),V(.105f,.051f,.12f),moss,0,10);
+        }
         baby.Oval(V(0,.21f,.52f),V(.21f,.17f,.23f),moss);
         for(int side=-1;side<=1;side+=2)
         {
-            baby.Oval(V(side*.13f,.27f,.66f),V(.04f,.043f,.04f),Dark);
-            for(int end=-1;end<=1;end+=2)
-                baby.Oval(V(side*.42f,.08f,end*.28f),V(.19f,.07f,.12f),moss);
+            AnimalArt.Eye(baby,V(side*.139f,.27f,.671f),V(side,.22f,.86f),.053f);
+            baby.Oval(V(side*.42f,.08f,-.28f),V(.19f,.07f,.12f),moss);
         }
         hatchling=baby.Finish("River turtle hatchling",material,root);
+        for(int k=0;k<2;k++)
+        {
+            int side=2*k-1;
+            var fin=new DioramaMesh();
+            fin.Oval(V(side*.17f,0,0),V(.25f,.068f,.119f),moss);
+            flippers[k]=fin.Finish("Little flipper",material,hatchling);
+            flippers[k].localPosition=V(side*.30f,.09f,.26f);
+        }
         ShowProgress(0);
         Tick(0,Vector3.zero,0,false);
     }
@@ -126,16 +146,29 @@ internal sealed class MangroveWildlife
         clock+=dt;
         bool lead=stage==0 && !carrying && (player.x>.7f || flight>0);
         float previous=flight;
-        flight=Mathf.MoveTowards(flight,lead?1:0,dt/2.8f);
+        flight=Mathf.MoveTowards(flight,lead?(player.x>=4.5f || flight>.5f?1:.5f):0,dt/2.8f);
         bool flying=flight!=previous;
-        float arc=Mathf.Sin(Mathf.PI*flight);
-        bird.localPosition=Vector3.Lerp(DockPerch,featherPerch,flight)+Vector3.up*(1.35f*arc+.035f*Mathf.Sin(clock*3));
+        float leg=flight<=.5f?flight*2:(flight-.5f)*2;
+        float arc=Mathf.Sin(Mathf.PI*leg);
+        Vector3 perch=flight<=.5f?Vector3.Lerp(DockPerch,RootPerch,leg):Vector3.Lerp(RootPerch,featherPerch,leg);
+        bird.localPosition=perch+Vector3.up*(1.35f*arc+.035f*Mathf.Sin(clock*3));
         Vector3 heading=featherPerch-DockPerch;
         heading.y=0;
-        bird.localRotation=Quaternion.LookRotation(carrying && stage==0 ? -heading : heading);
-        float beat=flying ? 16+42*Mathf.Sin(clock*16) : -58;
+        spread=Mathf.MoveTowards(spread,flying?1:0,dt*6);
+        float direction=flight<previous?-1:1;
+        Vector3 tangent=flight<=.5f?RootPerch-DockPerch:featherPerch-RootPerch;
+        tangent.y=0;
+        Vector3 aim=flying?tangent*direction:heading;
+        var gaze=Quaternion.LookRotation(aim)*Quaternion.Euler(
+            flying?-direction*21*Mathf.Cos(Mathf.PI*leg):6*Mathf.Sin(clock*2.1f),
+            flying?0:11*Mathf.Sin(clock*1.38f),0);
+        bird.localRotation=dt<=0?gaze:Quaternion.Slerp(bird.localRotation,gaze,1-Mathf.Exp(-11*dt));
+        float beat=Mathf.Lerp(-44,13+42*Mathf.Sin(clock*19),spread);
         for(int i=0;i<wings.Length;i++)
-            wings[i].localRotation=Quaternion.Euler(0,0,(i==0?-1:1)*beat);
+        {
+            float side=i==0?-1:1;
+            wings[i].localRotation=Quaternion.Euler(9*spread*Mathf.Cos(clock*19),side*(1-spread)*54,side*beat);
+        }
 
         if(delivered>=1)
         {
@@ -147,13 +180,19 @@ internal sealed class MangroveWildlife
             Vector3 offset=V(span*Mathf.Cos(t),0,.65f*Mathf.Sin(t));
             float dip=atBed?Mathf.Clamp01(20-(center.x+offset.x)):Mathf.Max(0,Mathf.Sin(2*t))*.4f;
             otter.localPosition=center+offset-Vector3.up*(1.25f*dip);
-            otter.localRotation=Quaternion.LookRotation(V(-span*Mathf.Sin(t),0,.65f*Mathf.Cos(t)))*Quaternion.Euler(30*dip,0,0);
+            otter.localRotation=Quaternion.LookRotation(V(-span*Mathf.Sin(t),0,.65f*Mathf.Cos(t)))*Quaternion.Euler(30*dip+6*Mathf.Sin(3*t),0,5*Mathf.Sin(4*t));
+            tail.localRotation=Quaternion.Euler(9*Mathf.Sin(4*t-.64f),18*Mathf.Sin(3*t-.58f),0);
         }
         if(delivered>=3)
         {
             float t=clock*.7f;
             hatchling.localPosition=V(5.4f+.58f*Mathf.Cos(t),-.56f+.08f*Mathf.Sin(2*t),-.8f+.65f*Mathf.Sin(t));
             hatchling.localRotation=Quaternion.LookRotation(V(-.58f*Mathf.Sin(t),0,.65f*Mathf.Cos(t)));
+            for(int k=0;k<2;k++)
+            {
+                float side=2*k-1;
+                flippers[k].localRotation=Quaternion.Euler(0,side*34*Mathf.Cos(6*t),side*32*Mathf.Sin(6*t));
+            }
         }
     }
 }

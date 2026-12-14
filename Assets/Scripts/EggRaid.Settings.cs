@@ -42,6 +42,11 @@ public sealed partial class EggRaid
         if(open==settingsOpen) return;
         settingsOpen=open;
         confirmingReset=false;
+        PauseForMenu(open);
+    }
+
+    void PauseForMenu(bool open)
+    {
         if(open)
         {
             timeScaleBeforeSettings=Time.timeScale;
@@ -123,7 +128,10 @@ public sealed partial class EggRaid
 
     bool HandleBack()
     {
+        if(friendsOpen) { SetFriends(false); return true; }
+        if(satchelOpen) { satchelOpen=false; return true; }
         if(routeMenu) { routeMenu=false; return true; }
+        if(OfferCliffs && !settingsOpen && !editingDisplay) { cliffInvitation=false; return true; }
         if(confirmingReset) { confirmingReset=false; return true; }
         if(settingsOpen) { SetSettingsOpen(false); return true; }
         if(editingDisplay) { editingDisplay=false; return true; }

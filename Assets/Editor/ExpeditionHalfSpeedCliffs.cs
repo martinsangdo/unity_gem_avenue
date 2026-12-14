@@ -64,11 +64,28 @@ internal static class ExpeditionHalfSpeedCliffs
             WaitForOpening("Ram crossing sign");
             WalkTo(new Vector3(3,0,23));
             WalkTo(new Vector3(5.2f,0,23));
-            WaitForOpening("Wind crossing sign");
+            // Deliberately descend at the near end and recover the ridge at the far end.
+            WalkTo(new Vector3(4.5f,0,23));
+            WalkTo(new Vector3(4.5f,0,19));
+            WalkTo(new Vector3(12.5f,0,19));
+            WalkTo(new Vector3(12.5f,0,23));
+        }
+        if(stage==1)
+        {
+            WalkTo(new Vector3(27.5f,0,23));
+            WalkTo(new Vector3(27.5f,0,19));
+            WalkTo(new Vector3(19.5f,0,19));
+            WalkTo(new Vector3(19.5f,0,23));
         }
         WalkTo(new Vector3(16,0,23));
         WalkTo(new Vector3(16,0,16.8f));
         WaitForOpening("Ram crossing sign");
+        WalkTo(new Vector3(16,0,12));
+        // Compare the long outer saddle with the concealed cleft at half stick.
+        float bend=stage==1?8:12;
+        WalkTo(new Vector3(bend,0,12));
+        WalkTo(new Vector3(bend,0,6));
+        WalkTo(new Vector3(16,0,6));
         WalkTo(new Vector3(16,0,0));
         WalkTo(new Vector3(12.3f,0,0));
         WaitForOpening("Wind crossing sign");

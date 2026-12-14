@@ -2,7 +2,9 @@ using UnityEngine;
 
 public sealed class RoosterMotion : MonoBehaviour
 {
-    Transform torso, head;
+    Transform torso,head,tail,eyes;
+    Transform[] wings;
+    float offset;
     readonly Transform[] shins = new Transform[2], feet = new Transform[2];
     Vector3 previous;
     float phase, drive;
@@ -18,10 +20,13 @@ public sealed class RoosterMotion : MonoBehaviour
 
     public void EndWindup() => windingUp = false;
 
-    public void Bind(Transform body, Transform neck, Transform[] legs, Transform[] toes)
+    public void Bind(Transform body, Transform neck, Transform[] legs, Transform[] toes,
+        Transform[] flight,Transform plumes,Transform gaze)
     {
         torso = body;
         head = neck;
+        wings=flight;tail=plumes;eyes=gaze;
+        offset=transform.position.x*.39f+transform.position.z*.74f;
         legs.CopyTo(shins, 0);
         toes.CopyTo(feet, 0);
         previous = transform.position;
@@ -34,26 +39,49 @@ public sealed class RoosterMotion : MonoBehaviour
         Vector3 travel = transform.position - previous;
         previous = transform.position;
         float distance = travel.magnitude;
-        float speed = distance / (dt * transform.lossyScale.y);
+        // A reset teleports the guardian. Never play the whole return as one stride.
+        if(distance>2f) { distance=0;drive=0; }
+        float size=Mathf.Max(.01f,transform.lossyScale.y);
+        float speed=distance/(dt*size);
         if (!windingUp && distance > .0001f)
             transform.rotation = Quaternion.RotateTowards(transform.rotation,
                 Quaternion.LookRotation(travel), (330 + 40 * speed) * dt);
 
         float reach = Mathf.Lerp(.20f, .42f, Mathf.InverseLerp(.8f, 5f, speed));
-        phase = Mathf.Repeat(phase + distance / (transform.lossyScale.y * 4 * reach), 1);
+        phase = Mathf.Repeat(phase + distance / (size * 4 * reach), 1);
         drive = Mathf.MoveTowards(drive, Mathf.Clamp01(speed / .65f), dt * 7);
         float pulse = Mathf.Sin(phase * Mathf.PI * 2);
-        torso.localPosition = Vector3.up * (.05f * pulse * pulse * drive);
-        head.localPosition = new Vector3(0, -.035f * pulse * pulse, .085f * Mathf.Sin(phase * Mathf.PI * 4)) * drive;
+        float clock=Time.time+offset;
+        float breath=Mathf.Sin(clock*2.7f);
+        float running=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.8f,5,speed))*drive;
+        float bounce=.067f*pulse*pulse*drive;
+        torso.localPosition=Vector3.up*(bounce+.014f*breath*(1-drive));
+        torso.localRotation=Quaternion.Euler(0,0,drive*pulse*2.5f);
+        float scan=windingUp?0:(1-drive)*Mathf.Sin(clock*1.8f);
+        // Rotate about the base of the neck, keeping the head steadier than
+        // the breast with a slight lead into the next step.
+        var pivot=new Vector3(0,1.13f,.19f);
+        head.localRotation=Quaternion.Euler(5*running,22*scan,5*scan-2*pulse*drive);
+        head.localPosition=pivot-head.localRotation*pivot+
+            new Vector3(0,-.76f*bounce,.086f*Mathf.Sin(phase*Mathf.PI*4)*drive);
+        if(windingUp) eyes.localScale=Vector3.one;
+        else AnimalArt.Blink(eyes,clock,3.72f);
+        float brace=windingUp?Mathf.SmoothStep(0,1,windupProgress):0;
+        tail.localRotation=Quaternion.Euler(4*breath+drive*8*Mathf.Sin(phase*4*Mathf.PI-.8f)-12*running+14*brace,
+            7*scan+6*drive*pulse,0);
         float scrape = 0;
         if (windingUp)
         {
             scrape = Mathf.Sin(windupProgress * Mathf.PI * 4);
-            torso.localPosition = new Vector3(0, -.16f, -.1f);
+            torso.localRotation=Quaternion.identity;
+            torso.localPosition = new Vector3(0,-.12f-.055f*brace,-.1f);
             head.localPosition = new Vector3(0, -.13f, .14f);
         }
         for (int i = 0; i < 2; i++)
         {
+            float side=i==0?-1:1;
+            float spread=windingUp?18+24*brace:4+2*breath+running*(34+13*pulse);
+            wings[i].localRotation=Quaternion.Euler(7*drive*pulse,-side*spread*.56f,side*spread);
             float cycle = Mathf.Repeat(phase + .5f * i, 1);
             // During stance the foot travels backward as fast as the body travels forward.
             float swing = Mathf.Clamp01((cycle - .5f) * 2);

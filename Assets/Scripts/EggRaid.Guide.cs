@@ -5,12 +5,14 @@ public sealed partial class EggRaid
     // Left-to-right cells in Resources/GuidePictures.
     enum GuideIcon { Egg, Treasure, Home, Ferry, Feather, Shell, Arrow, Danger, Pearl, Fossil, Compass, Wait }
     const int GuidePictures=12;
-    Texture2D guideAtlas;
+    Texture2D guideAtlas, discoveryPictures;
     Transform chargeLane;
     static readonly GuideIcon[] TreasurePictures={GuideIcon.Treasure,GuideIcon.Pearl,GuideIcon.Fossil,GuideIcon.Compass};
 
     void InitializeGuide()
     {
+        beaverJournal=Resources.Load<Texture2D>("BeaverJournal");
+        discoveryPictures=Resources.Load<Texture2D>("DiscoveryPictures");
         guideAtlas=Resources.Load<Texture2D>("GuidePictures");
         destinationMaps=Resources.Load<Texture2D>("DestinationMaps");
         var marks=new DioramaMesh();
@@ -33,6 +35,7 @@ public sealed partial class EggRaid
         float reach=coralAttack==CoralAttack.Windup ? CoralReach : CoralSpeed*coralTimeLeft;
         if(Mathf.Abs(coralHeading.x)>.00001f) reach=Mathf.Min(reach,(Mathf.Sign(coralHeading.x)*24f-start.x)/coralHeading.x);
         if(Mathf.Abs(coralHeading.z)>.00001f) reach=Mathf.Min(reach,(Mathf.Sign(coralHeading.z)*11f-start.z)/coralHeading.z);
+        reach=CoralClearance(start,Mathf.Max(0,reach));
         chargeLane.SetPositionAndRotation(start,Quaternion.LookRotation(coralHeading));
         chargeLane.localScale=new Vector3(1,1,Mathf.Clamp01(reach/CoralReach));
     }
@@ -43,8 +46,8 @@ public sealed partial class EggRaid
         {
             target=Stage==3 ? Vector3.zero : holdingParcel ? trail.Goal(Stage) : trail.Pickup(Stage);
             icon=Stage==3 ? GuideIcon.Ferry : holdingParcel ? GuideIcon.Home :
-                expeditionLevel==3 && Stage==0 ? GuideIcon.Feather : expeditionLevel==3 && Stage==1 ? GuideIcon.Shell : GuideIcon.Egg;
-            caption=Stage==3 ? "Find the boat" : holdingParcel ? "Bring it here" : ParcelName;
+                expeditionLevel==3 && Stage==0 ? GuideIcon.Feather : expeditionLevel==3 && Stage==1 ? GuideIcon.Shell : expeditionLevel>=6 ? GuideIcon.Treasure : GuideIcon.Egg;
+            caption=Discovery!=null ? Stage==3 || holdingParcel ? trail.Hint(Stage,holdingParcel) : ParcelName : Stage==3 ? "Find the boat" : holdingParcel ? "Bring it here" : ParcelName;
             return;
         }
         icon=GuideIcon.Home; target=home; caption="Bring it here";
@@ -54,7 +57,8 @@ public sealed partial class EggRaid
             for(int i=0;i<finds.Length;i++)
             {
                 if(tierCounts[4+i]>0 || i==1 && !islands.LowTide) continue;
-                target=Treasures.Sites[i]; icon=TreasurePictures[i]; caption=Treasures.Names[i]; return;
+                target=Treasures.Sites[i]+(i==1 ? Vector3.forward*3.5f : i==2 ? new Vector3(-1,0,3.2f) : Vector3.zero);
+                icon=TreasurePictures[i]; caption=Treasures.Names[i]; return;
             }
             if(!CollectionComplete)
             {
@@ -66,6 +70,10 @@ public sealed partial class EggRaid
         else
         {
             if(phase!=Phase.Exploring) { if(phase==Phase.Hatching) caption="Hatching"; return; }
+            if(EggKinds==1 && tierCounts[CoralTier]==0 && Now>=nests[CoralTier].readyAt)
+            {
+                target=nests[CoralTier].position; icon=GuideIcon.Egg; caption="Coral egg"; return;
+            }
             for(int i=0;i<nests.Length;i++)
             {
                 if(tierCounts[i]>0 || Now<nests[i].readyAt) continue;
@@ -83,6 +91,7 @@ public sealed partial class EggRaid
 
     void WorldPicture(Vector3 at,GuideIcon icon,float size)
     {
+        if((at-runner.position).sqrMagnitude>18*18) return;
         Vector3 p=view.WorldToScreenPoint(at);
         if(p.z<=0 || !Screen.safeArea.Contains((Vector2)p)) return;
         Picture(new Rect(p.x-size*.5f,Screen.height-p.y-size*.5f,size,size),icon);
@@ -109,10 +118,17 @@ public sealed partial class EggRaid
     Vector3 GuideBearingTarget(Vector3 target)
     {
         var p=runner.position;
-        if(expeditionLevel==4) return CliffTrail.Waypoint(p,target);
-        if(expeditionLevel==5) return CalderaTrail.Waypoint(p,target);
+        if(Discovery!=null) return Discovery.Waypoint(p,target);
+        if(ScenicTrail.ExitTurn(CurrentLevel,p,target,out var exit)) return exit;
+        if(trail is CliffTrail cliffs) return cliffs.Guide(p,target);
+        if(trail is CalderaTrail caldera) return caldera.Guide(p,target);
         if(expeditionLevel==3) return MangroveTrail.Waypoint(p,target);
-        if(!atSea) return target;
+        if(!atSea) return CoastalBend.HarborGuide(p,target);
+        return CoastalBend.Reef.Guide(p,IslandTurn(p,target));
+    }
+
+    Vector3 IslandTurn(Vector3 p,Vector3 target)
+    {
         foreach(float channel in TidalChannels)
             if(Mathf.Abs(p.x-channel)<3.2f && Mathf.Abs(Mathf.Abs(p.z)-10)<1.55f)
                 return new Vector3(channel+Mathf.Sign(target.x-channel)*4.5f,0,Mathf.Sign(p.z)*10);
@@ -133,12 +149,13 @@ public sealed partial class EggRaid
     void DrawGuide(Rect safe,float h,GUIStyle style)
     {
         if(!guideAtlas || !runner) return;
+        if(expeditionLevel==6) { DrawRiverCard(safe,h,style); return; }
         GetGuide(out Vector3 target,out GuideIcon icon,out string caption);
         float size=h*.94f;
         float top=Screen.height-safe.yMax+6;
         float guideLeft=safe.x+10;
         var direction=GuideBearingTarget(target)-runner.position;
-        if(direction.sqrMagnitude>1.4f)
+        if(direction.sqrMagnitude>.42f)
         {
             var arrow=new Rect(guideLeft,top+size*.13f,size*.74f,size*.74f);
             var saved=GUI.matrix;
@@ -165,8 +182,15 @@ public sealed partial class EggRaid
             for(int i=0;i<finds.Length;i++)
                 if(finds[i].gameObject.activeSelf && (runner.position-Treasures.Sites[i]).sqrMagnitude<28*28)
                     WorldPicture(Treasures.Sites[i]+Vector3.up*2.15f,TreasurePictures[i],size*.63f);
-        WorldPicture(target+Vector3.up*2.15f,icon,size*.82f);
-        if(OnTrail && holdingParcel && !trail.IsChaseSheltered(runner.position,Stage))
+        if(Discovery!=null && Stage<3 && !holdingParcel && discoveryPictures)
+        {
+            Vector3 point=view.WorldToScreenPoint(target+Vector3.up*2.15f);
+            if((target-runner.position).sqrMagnitude<18*18 && point.z>0 && Screen.safeArea.Contains((Vector2)point))
+                DiscoveryPicture(new Rect(point.x-size*.4f,Screen.height-point.y-size*.4f,size*.8f,size*.8f),
+                    (expeditionLevel-6)*3+Discovery.CargoIndex(Stage));
+        }
+        else WorldPicture(target+Vector3.up*2.15f,icon,size*.82f);
+        if(OnTrail && holdingParcel && pursuer!=null && pursuer.Chasing && !trail.IsChaseSheltered(runner.position,Stage))
             DrawChaseWarning(pursuer.Actor.position+Vector3.up,size*.8f);
         if(!OnTrail && !atSea && phase==Phase.Carrying &&
             (activeTier!=CoralTier || coralAttack!=CoralAttack.Recovery))

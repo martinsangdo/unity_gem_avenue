@@ -4,13 +4,15 @@ using static DioramaMesh;
 internal static class HarborLandscape
 {
     static readonly Color Grass=Ink("88A853"), Clover=Ink("699551"), Straw=Ink("B4AC69"),
-        Path=Ink("DBBE87"), Sand=Ink("CAB380"), Wet=Ink("A19478"), Bark=Ink("785542");
+        Path=Ink("DBBE87"), Sand=Ink("CAB380"), Wet=Ink("BFA679"), Foam=Ink("A5DDD2"), Bark=Ink("785542");
 
-    // Relief starts outside the courier's rectangular movement limit. The entire raid stays at y=0.
+    // The orchard spur shares the flat meadow. Roll the beach down beyond its verge.
     static float Margin(float x,float z)
     {
         float dx=Mathf.Max(0,Mathf.Abs(x)-24),dz=Mathf.Max(0,Mathf.Abs(z)-11);
-        return Mathf.Sqrt(dx*dx+dz*dz);
+        float margin=Mathf.Sqrt(dx*dx+dz*dz);
+        if(z>10 && margin>0) margin=Mathf.Min(margin,Mathf.Max(0,ScenicTrail.Distance(1,x,z)-2.1f));
+        return margin;
     }
 
     static float ShoreWidth(float x,float z)=>3.7f+.72f*Mathf.Sin(x*.31f+z*.15f)
@@ -20,22 +22,28 @@ internal static class HarborLandscape
     {
         float margin=Margin(x,z);
         float shelf=ShoreWidth(x,z);
-        float dune=Mathf.Sin(Mathf.Clamp01(margin/2.45f)*Mathf.PI)*(.18f+.09f*Mathf.Sin(x*.65f-z*.27f));
+        // Keep the meadow flat, then ease the sand up and around each cove.
+        float swell=Mathf.Sin(Mathf.Clamp01(margin/2.45f)*Mathf.PI);
+        float dune=swell*swell*(.23f+.12f*Mathf.Sin(x*.65f-z*.27f));
         return dune-2.14f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(shelf-1.45f,shelf+2f,margin));
     }
 
     static float TrailDistance(float x,float z)
     {
-        float side=Mathf.Abs(Mathf.Abs(z)-(4+3*Mathf.Cos(x*Mathf.PI/32)));
-        float ends=Mathf.Max(0,Mathf.Abs(x)-16);
-        float loop=Mathf.Sqrt(ends*ends+side*side);
-        // The broad central track links the hatchery and first nest. Worn forks reach the side nests.
-        float main=Mathf.Max(Mathf.Abs(z+.17f*Mathf.Sin(.43f*x))-.30f,Mathf.Abs(x)-15);
-        float join=Mathf.Max(Mathf.Abs(Mathf.Abs(x)-15.9f),Mathf.Abs(z)-4);
-        float southFork=Mathf.Max(Mathf.Abs(z+7.8f+.23f*Mathf.Sin(x)),Mathf.Abs(x-18.2f)-4);
-        float northFork=Mathf.Max(Mathf.Abs(x-2.1f),Mathf.Abs(z-7.9f)-1.35f);
-        float coralFork=Mathf.Max(Mathf.Abs(x+5.9f),Mathf.Abs(z+8)-1.32f);
-        return Mathf.Min(Mathf.Min(loop,main),Mathf.Min(join,Mathf.Min(southFork,Mathf.Min(northFork,coralFork))));
+        float Segment(float ax,float az,float bx,float bz)
+        {
+            float dx=bx-ax,dz=bz-az;
+            float t=Mathf.Clamp01(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz));
+            float u=x-ax-t*dx,v=z-az-t*dz;
+            return Mathf.Sqrt(u*u+v*v);
+        }
+        float trail=Mathf.Min(Segment(-15,0,-3,8.1f),Segment(-3,8.1f,-1,8.1f));
+        trail=Mathf.Min(trail,Segment(-1,8.1f,7.5f,-5.1f));
+        trail=Mathf.Min(trail,Segment(7.5f,-5.1f,9.5f,-5.1f));
+        trail=Mathf.Min(trail,Segment(9.5f,-5.1f,15,0));
+        trail=Mathf.Min(trail,Segment(9.5f,-5.1f,22,-8));
+        trail=Mathf.Min(trail,Segment(-1,8.1f,2,9));
+        return Mathf.Min(trail,Segment(-15,0,-6,-9));
     }
 
     static Color Tint(float x,float z)
@@ -43,20 +51,24 @@ internal static class HarborLandscape
         float patch=Mathf.PerlinNoise(x*.24f+37,z*.26f+41);
         Color turf=Color.Lerp(Clover,Grass,patch);
         turf=Color.Lerp(turf,Straw,.38f*Mathf.PerlinNoise(x*.5f+21,z*.32f+14));
-        float trail=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.48f,1.35f,TrailDistance(x,z)+.26f*(patch-.5f)));
+        float track=TrailDistance(x,z);
+        if(z>4) track=Mathf.Min(track,ScenicTrail.Distance(1,x,z));
+        float trail=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.48f,1.35f,track+.26f*(patch-.5f)));
         turf=Color.Lerp(turf,Path,trail*.94f);
         float margin=Margin(x,z);
-        Color beach=Color.Lerp(Sand,Wet,Mathf.InverseLerp(ShoreWidth(x,z)-1,ShoreWidth(x,z)+.75f,margin));
+        float tideLine=margin-ShoreWidth(x,z);
+        Color beach=Color.Lerp(Sand,Wet,Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.88f,.75f,tideLine)));
+        beach=Color.Lerp(beach,Foam,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.58f,1.34f,tideLine)));
         return Color.Lerp(turf,beach,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.48f,2.38f,margin+.45f*patch)));
     }
 
     public static void Build(Material material,Transform parent,DioramaMesh scenery)
     {
         var ocean=new DioramaMesh();
-        ocean.Block(V(0,-1.85f,0),V(280,.3f,240),Ink("5DAAAF"));
+        ocean.Block(V(0,-1.85f,0),V(620,.3f,620),Ink("5DAAAF"));
         ocean.Finish("Harbor water",material,parent);
         var terrain=new DioramaMesh();
-        const int cols=125,rows=73;
+        const int cols=125,rows=97;
         var vertices=new Vector3[cols,rows];
         var colors=new Color[cols,rows];
         for(int j=0;j<rows;j++)
@@ -71,8 +83,8 @@ internal static class HarborLandscape
         {
             Vector3 a=vertices[i,j],b=vertices[i+1,j],c=vertices[i,j+1],d=vertices[i+1,j+1];
             if(Mathf.Max(Mathf.Max(a.y,b.y),Mathf.Max(c.y,d.y))< -1.73f) continue;
-            terrain.Face(a,c,d,colors[i,j],colors[i,j+1],colors[i+1,j+1]);
-            terrain.Face(a,d,b,colors[i,j],colors[i+1,j+1],colors[i+1,j]);
+            terrain.SmoothFace(a,c,d,colors[i,j],colors[i,j+1],colors[i+1,j+1]);
+            terrain.SmoothFace(a,d,b,colors[i,j],colors[i+1,j+1],colors[i+1,j]);
         }
         Material ground=Resources.Load<Material>("BiomeGround");
         terrain.Finish("Harbor meadow and tidal beach",ground?ground:material,parent);
@@ -84,17 +96,55 @@ internal static class HarborLandscape
         {
             float z=Range(12.6f,13.8f);
             Vector3 foot=V(x,Height(x,z),z);
-            float h=Range(2.1f,3.15f);
+            float h=Range(2.2f,3.78f);
             Vector3 fork=foot+V(.24f,h*.62f,-.14f);
-            scenery.Beam(foot-Vector3.up*.16f,fork,.21f,Bark,8);
+            var middle=Vector3.Lerp(foot,fork,.43f)+V(-.15f,0,.04f);
+            MangroveForest.Stem(scenery,new[]{foot-Vector3.up*.22f,foot,middle,fork},
+                new[]{.42f,.36f,.22f,.17f},Bark,12);
             for(int k=0;k<4;k++)
             {
                 float ang=k*1.82f+x;
                 Vector3 limb=V(Mathf.Cos(ang),0,Mathf.Sin(ang));
                 Vector3 crown=fork+limb*.87f+V(.20f,h*.32f+Range(-.2f,.37f),-.1f);
                 scenery.Beam(fork,crown,.105f,Bark,7);
-                scenery.Oval(crown,V(1.12f,.72f,.94f),k%2==0?Ink("618946"):Ink("71974B"),0,9);
-                scenery.Oval(crown+limb*.83f-Vector3.up*.29f,V(.13f,.15f,.13f),Ink("DFA34A"),0,8);
+                float spread=.88f+.15f*Mathf.Cos(ang);
+                scenery.Oval(crown,V(spread,.65f,spread),k%2==0?Ink("248760"):Ink("54A846"),0,13);
+                var crest=crown+limb*.23f+V(.1f,.37f+.28f*Mathf.Cos(ang),0);
+                scenery.Oval(crest,V(.80f,.59f,.71f),Ink("83CA4D"),12,12);
+                scenery.Oval(crest+V(.31f,.36f,.09f),V(.5f,.38f,.51f),Ink("B3DA58"),-16,11);
+                var apple=crown+limb*spread-Vector3.up*.19f;
+                // Berry shade beneath the apple, rosy shoulders and a dimple at the stem.
+                var blush=k%2==0?Ink("FF7950"):Ink("FF9D51");
+                var red=Ink("BE3540");
+                scenery.Sculpt(12,8,(band,a)=>{
+                    float r=band switch {1=>.114f,2=>.177f,3=>.21f,4=>.217f,5=>.178f,6=>.091f,_=>0};
+                    float y=band switch {0=>-.182f,1=>-.174f,2=>-.106f,3=>.011f,4=>.081f,5=>.166f,6=>.193f,_=>.143f};
+                    r*=1+.046f*Mathf.Cos(4*a);
+                    return (apple+V(r*Mathf.Cos(a),y,r*Mathf.Sin(a)),Color.Lerp(red,blush,.45f+y*2.6f));
+                });
+                scenery.Beam(apple+Vector3.up*.14f,apple-limb*.084f+Vector3.up*.29f,.027f,Bark,6);
+                scenery.Oval(apple+V(.056f,.098f,-.15f),V(.046f,.055f,.04f),Ink("FFBE81"),0,8);
+                scenery.Oval(apple+V(.085f,.214f,0),V(.146f,.061f,.076f),Ink("238650"),25,9);
+                scenery.Beam(foot+Vector3.up*.27f,foot+limb*.59f-Vector3.up*.1f,.112f,Bark);
+                StorybookPlants.Blossom(scenery,crest+limb*.37f+Vector3.up*.53f,.24f,ang,Ink("FFD6C4"));
+                Vector3 bush=foot+limb*.75f;
+                bush.y=Height(bush.x,bush.z);
+                scenery.Oval(bush,V(.69f,.41f,.61f),k%2==0?Ink("32965E"):Ink("7CC64C"),k*5,11);
+                StorybookPlants.Rosette(scenery,bush,ang,.83f,Clover,Ink("C2CF66"),6);
+            }
+        }
+        // Low clusters on grassy shoulders leave the path and the nest approaches clear.
+        for(int i=0;i<85;i++)
+        {
+            float x=21*Mathf.Sin(i*2.4f),z=10*Mathf.Sin(i*1.13f);
+            if(TrailDistance(x,z)<1.65f || Mathf.Abs(x+15)<4.2f && Mathf.Abs(z)<8 || x<-18 && z<-7) continue;
+            var tuft=V(x,Height(x,z)-.025f,z);
+            StorybookPlants.Rosette(scenery,tuft,i,.5f,Clover,Ink("B9CE59"),6);
+            for(int j=0;j<3;j++)
+            {
+                var top=tuft+V(.26f*Mathf.Sin(i+2*j),.25f+.065f*j,.24f*Mathf.Cos(i+2*j));
+                scenery.Beam(tuft,top,.021f,Clover,4);
+                StorybookPlants.Blossom(scenery,top,.145f,i+j,Ink(i%3==0?"F5A28D":"FFF2BD"));
             }
         }
         for(int i=0;i<160;i++)
@@ -104,24 +154,33 @@ internal static class HarborLandscape
             Vector3 basePoint=V(x,Height(x,z)-.03f,z);
             if(i%4==0)
             {
-                scenery.Oval(basePoint,V(Range(.35f,.71f),Range(.13f,.30f),Range(.28f,.65f)),Ink("898F7C"),0,8);
+                StorybookStone.Build(scenery,basePoint,V(Range(.35f,.71f),Range(.13f,.30f),Range(.28f,.65f)),Ink("898F7C"),0);
                 continue;
             }
             for(int k=0;k<5;k++)
             {
                 float dir=k*2.4f+i;
                 Vector3 side=V(Mathf.Cos(dir),0,Mathf.Sin(dir));
-                Vector3 tangent=V(-side.z,0,side.x);
                 Vector3 tip=basePoint+side*Range(.13f,.36f)+Vector3.up*Range(.32f,.75f);
-                Vector3 a=basePoint-tangent*.055f,b=basePoint+tangent*.055f;
-                scenery.Face(a,b,tip,Ink("72864C"));scenery.Face(b,a,tip,Ink("839849"));
+                StorybookPlants.Blade(scenery,basePoint,tip,.061f,Ink("72864C"),Ink("BECB79"));
             }
         }
-        for(int i=0;i<9;i++)
+        // Shell clusters follow the outer tideline, clear of all movement.
+        for(int i=0;i<26;i++)
         {
-            float angle=i*.71f+.2f, dist=Range(45,64);
-            Vector3 at=V(Mathf.Cos(angle)*dist,-2f,Mathf.Sin(angle)*dist);
-            scenery.Oval(at,V(Range(4.6f,9.4f),Range(2.1f,4.2f),Range(3.5f,6.1f)),Ink("849F88"),0,11);
+            float x=22*Mathf.Sin(i*2.4f),side=i%2==0?1:-1;
+            float z=side*(10.65f+ShoreWidth(x,side*14));
+            if(ScenicTrail.Distance(1,x,z)<2) continue;
+            for(int j=0;j<3;j++)
+            {
+                float px=x+.38f*j,pz=z+.21f*Mathf.Sin(i+j);
+                var foot=V(px,Height(px,pz)+.012f,pz);
+                float width=.19f+.09f*Mathf.Cos(i+j);
+                TidalCoast.Scallop(scenery,foot,width,i+j*1.7f,j==1?Ink("E99B7B"):Ink("FFF1CD"));
+            }
         }
+        CoastalBend.Orchard.Plant(scenery,1);
+        CoastalBend.Bluff.Plant(scenery,1);
+        CoastalHorizon.Build(scenery,CoastalHorizon.Habitat.Orchard);
     }
 }
