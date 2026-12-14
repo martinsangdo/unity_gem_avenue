@@ -169,14 +169,14 @@ public sealed partial class EggRaid
     {
         float unit=Mathf.Min(safe.width*.0021f,safe.height*.0045f);
         float left=safe.xMax-10-104*unit;
-        Color ocean=new Color32(28,77,92,240);
+        Color ocean=new Color32(65,166,201,245);
         void Tile(float x,float z,float width,float depth,Color color)
         {
             var rect=new Rect(left+(x+32-width/2)*unit,top+(24-z-depth/2)*unit,width*unit,depth*unit);
-            GUI.DrawTexture(rect,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,color,0,0);
+            JournalBox(rect,color,Mathf.Min(rect.width,rect.height)*.21f);
         }
-        Tile(20,0,104,48,ocean);
-        for(int i=0;i<3;i++) Tile(-15+35*i,0,29,44,new Color32(111,150,112,255));
+        Puff(new Rect(left-5,top-5,104*unit+10,48*unit+10),ocean,10*unit+5);
+        for(int i=0;i<3;i++) Tile(-15+35*i,0,29,44,LeafPaper);
         for(int i=0;i<2;i++)
         {
             Tile(2.5f+i*35,-10,7,3,Color.white);
@@ -184,12 +184,13 @@ public sealed partial class EggRaid
         }
         var reef=CoastalBend.Reef;
         Tile(reef.x,(reef.low+reef.high)*.5f,1.6f,reef.high-reef.low,new Color32(50,102,88,255));
-        Tile(home.x,home.z,4,4,new Color32(27,222,231,255));
+        Rect Marker(Vector3 at,float size)=>Square(new Vector2(left+(at.x+32)*unit,top+(24-at.z)*unit),size*unit);
+        Picture(Marker(home,12),GuideIcon.Home);
         for(int i=0;i<finds.Length;i++)
             if(carried!=i && finds[i].gameObject.activeSelf)
-                Tile(Treasures.Sites[i].x,Treasures.Sites[i].z,3,3,new Color32(255,198,58,255));
-        Tile(runner.position.x,runner.position.z,4,4,Color.black);
-        Tile(runner.position.x,runner.position.z,2.6f,2.6f,Color.white);
+                Picture(Marker(Treasures.Sites[i],10),TreasurePictures[i]);
+        Tile(runner.position.x,runner.position.z,6,6,BerryInk);
+        Tile(runner.position.x,runner.position.z,4,4,Color.white);
     }
 
 }

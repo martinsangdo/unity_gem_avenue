@@ -34,12 +34,22 @@ public sealed partial class EggRaid
     Texture2D pocketArt;
     bool friendsOpen;
     int friendPage, albumCard, brush=1, noticePicture, undoPlot=-1, undoItem;
-    float friendNoticeUntil;
+    float friendNoticeUntil, lessonStart, placedAt=-10;
+    bool villageLesson;
+    int lockedPet=-1;
+    GUIStyle bookName, bookLabel;
+
     static readonly Color MintPaper=new Color32(161,232,197,255), Milk=new Color32(255,253,238,255);
     Rect FriendsButton
     {
         get
         {
+            if(expeditionLevel==6)
+            {
+                var bag=SatchelButton;
+                bag.x-=bag.width+9;
+                return bag;
+            }
             var r=SettingsRect;
             r.x=r.xMax+9;
             r.width=r.height*1.16f;
@@ -51,10 +61,15 @@ public sealed partial class EggRaid
     {
         if(friendsOpen==open) return;
         friendsOpen=open;
+        // Gameplay reads individual fingers. The book uses the first touch for IMGUI.
+        Input.simulateMouseWithTouches=open;
         PauseForMenu(open);
         if(open)
         {
             albumCard=CurrentLevel-1;
+            lockedPet=-1;
+            villageLesson=undoPlot<0 && System.Array.IndexOf(villagePlots,0)>=0;
+            lessonStart=Time.unscaledTime;
             if(Time.time<friendNoticeUntil) friendPage=noticePicture/8;
             friendNoticeUntil=0;
         }
@@ -73,7 +88,6 @@ public sealed partial class EggRaid
         if(favorite<0) return;
         int bonds=friendship[favorite];
         friendship[favorite]=Mathf.Min(3,bonds+1);
-        if(bonds==2) RefreshCompanion();
         SetFriends(false);
         CompanionTrick(action);
         PlayCue(bonds==2?Cue.Success:Cue.Pickup);
@@ -110,7 +124,7 @@ public sealed partial class EggRaid
         if(!pocketArt) pocketArt=PocketArt.Create();
         var tint=GUI.color;
         if(silhouette) GUI.color=new Color(.11f,.23f,.27f,.52f);
-        GUI.DrawTextureWithTexCoords(rect,pocketArt,new Rect(index%8/8f,index/8/4f,.125f,.25f));
+        GUI.DrawTextureWithTexCoords(rect,pocketArt,new Rect(index%8/8f,(index/8)/(float)PocketArt.Rows,.125f,1f/PocketArt.Rows));
         GUI.color=tint;
     }
 
@@ -118,125 +132,314 @@ public sealed partial class EggRaid
     {
         var r=GuiRect(FriendsButton);
         bool fresh=Time.time<friendNoticeUntil;
-        JournalFrame(r,fresh?MintPaper:JournalPaper,r.height*.4f);
+        Puff(r,fresh?Honey:RosePaper,r.height*.4f);
         Sticker(new Rect(r.center.x-r.height*.42f,r.y+r.height*.08f,r.height*.84f,r.height*.84f),24);
         if(!fresh) return;
         float h=r.height;
         var badge=new Rect(r.xMax+4,r.y,h*3.6f,h);
-        JournalFrame(badge,Milk,h*.4f);
+        if(expeditionLevel==6) badge.x=r.xMin-badge.width-4;
+        Puff(badge,Milk,h*.4f);
         Sticker(new Rect(badge.x+3,badge.y,h,h),noticePicture);
         JournalText(new Rect(badge.x+h,badge.y,badge.width-h,h),noticePicture>=8?"New picture!":"New friend!",style,JournalInk,
             Mathf.RoundToInt(h*.32f),TextAnchor.MiddleCenter);
     }
 
+    static readonly Color BerryInk=new Color32(66,52,94,255), Honey=new Color32(255,215,101,255),
+        Lilac=new Color32(207,188,255,255), SkyPaper=new Color32(151,225,255,255),
+        RosePaper=new Color32(255,165,186,255), LeafPaper=new Color32(191,237,135,255);
+    static readonly Color[] BookTabs={RosePaper,SkyPaper,MintPaper};
+    static readonly string[] TabTitles={"My pets","Album","Village"};
+
+    static Rect Square(Vector2 center,float size)=>new Rect(center.x-size/2,center.y-size/2,size,size);
+    static void Puff(Rect r,Color fill,float radius,bool selected=false)
+    {
+        var shadow=r;
+        shadow.y+=4;
+        JournalBox(shadow,new Color(.22f,.12f,.32f,.24f),radius);
+        JournalBox(r,selected?BerryInk:Color.Lerp(fill,BerryInk,.36f),radius);
+        JournalBox(InsetJournal(r,3),selected?Honey:Color.white,radius-3);
+        JournalBox(InsetJournal(r,selected?7:5),fill,radius-(selected?7:5));
+    }
+
+    void BookText(Rect r,string label,int size=19)
+    {
+        if(bookLabel==null)
+        {
+            bookLabel=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontStyle=FontStyle.Bold,
+                padding=new RectOffset(),richText=false,wordWrap=false,clipping=TextClipping.Clip};
+            bookLabel.normal.textColor=BerryInk;
+        }
+        bookLabel.fontSize=size;
+        GUI.Label(r,label,bookLabel);
+    }
+
+    bool PictureButton(Rect r,int icon,Color fill,string label=null)
+    {
+        Puff(r,fill,24);
+        float size=Mathf.Min(r.width-12,r.height-(label==null?12:28));
+        Sticker(Square(r.center-Vector2.up*(label==null?0:9),size),icon);
+        if(label!=null) BookText(new Rect(r.x,r.yMax-29,r.width,24),label,16);
+        return GUI.Button(r,GUIContent.none,GUIStyle.none);
+    }
+
+    static Rect BookBounds(Rect safe)
+    {
+        float scale=Mathf.Min(safe.width/924,safe.height/524);
+        return new Rect(safe.center-new Vector2(450,250)*scale,new Vector2(900,500)*scale);
+    }
+
     void DrawFriends(GUIStyle style)
     {
-        JournalBox(new Rect(0,0,Screen.width,Screen.height),new Color(.04f,.14f,.19f,.7f),0);
-        var safe=GuiRect(Screen.safeArea);
-        float scale=Mathf.Min(safe.width/924,safe.height/524);
+        JournalBox(new Rect(0,0,Screen.width,Screen.height),new Color(.09f,.06f,.22f,.68f),0);
+        Rect bounds=BookBounds(GuiRect(Screen.safeArea));
         var previous=GUI.matrix;
-        GUI.matrix=Matrix4x4.TRS(safe.center-new Vector2(450,250)*scale,Quaternion.identity,Vector3.one*scale);
-        JournalFrame(new Rect(0,0,900,500),JournalPaper,32);
-        void Text(Rect r,string label,int size=21)
+        GUI.matrix=Matrix4x4.TRS(bounds.position,Quaternion.identity,Vector3.one*(bounds.width/900));
+        try
         {
-            JournalText(r,label,style,JournalInk,size,TextAnchor.MiddleCenter);
+            Puff(new Rect(0,0,900,500),Color.Lerp(Milk,BookTabs[friendPage],.28f),35);
+            for(int i=0;i<3;i++)
+            {
+                bool active=friendPage==i;
+                var r=new Rect(18+i*261,14,251,76);
+                Puff(r,active?BookTabs[i]:Milk,31,active);
+                Sticker(new Rect(r.x+15,r.y+6,64,64),24+i);
+                BookText(new Rect(r.x+78,r.y,142,76),TabTitles[i],25);
+                if(active) Sticker(new Rect(r.xMax-40,r.yMax-39,36,36),33);
+                if(GUI.Button(r,GUIContent.none,GUIStyle.none))
+                {
+                    GUI.FocusControl(null);
+                    friendPage=i;
+                    lockedPet=-1;
+                    lessonStart=Time.unscaledTime;
+                }
+            }
+            if(PictureButton(new Rect(805,14,76,76),34,RosePaper))
+            {
+                GUI.FocusControl(null);
+                SetFriends(false);
+                return;
+            }
+            if(friendPage==2) DrawVillagePage();
+            else DrawPortraits(friendPage==1);
         }
-        bool Button(Rect r,string label,int icon=-1,bool active=false)
+        finally { GUI.matrix=previous; }
+    }
+
+    // Use the same petal colours as the actual flower trails.
+    static void TrailBlossom(Vector2 c,float size,int level)
+    {
+        var tint=TrailFlower(level);
+        for(int i=0;i<5;i++)
         {
-            JournalFrame(r,active?MintPaper:Milk,19);
-            var text=r;
-            if(icon>=0)
-            {
-                float s=r.height-12;
-                Sticker(new Rect(r.x+10,r.y+6,s,s),icon);
-                text.xMin+=s+6;
-            }
-            Text(text,label);
-            return GUI.Button(r,GUIContent.none,GUIStyle.none);
+            float a=i*Mathf.PI*.4f;
+            var p=c+new Vector2(Mathf.Sin(a),-Mathf.Cos(a))*size*.28f;
+            JournalBox(Square(p,size*.47f),BerryInk,size);
+            JournalBox(Square(p,size*.39f),tint,size);
         }
-        if(Button(new Rect(22,16,245,68),"My pets",24,friendPage==0)) friendPage=0;
-        if(Button(new Rect(279,16,245,68),"Album",25,friendPage==1)) friendPage=1;
-        if(Button(new Rect(536,16,245,68),"Village",26,friendPage==2)) friendPage=2;
-        if(Button(new Rect(805,16,72,68),"X")) SetFriends(false);
-        if(friendPage==2)
+        JournalBox(Square(c,size*.4f),BerryInk,size);
+        JournalBox(Square(c,size*.31f),Honey,size);
+    }
+
+    static Rect PortraitCard(int i)=>new Rect(19+i%4*217,102+i/4*132,210,124);
+
+    void DrawPortraits(bool album)
+    {
+        int total=0;
+        for(int i=0;i<8;i++)
         {
-            Text(new Rect(20,91,510,42),"Tap a picture, then a spot");
-            Text(new Rect(545,91,330,42),"My Harbor village");
-            JournalBox(new Rect(20,139,512,265),new Color32(123,190,151,255),28);
-            for(int i=0;i<6;i++)
+            bool found=album?(albumMask&(1<<i))!=0:tierCounts[i]>0;
+            if(found) total++;
+            bool selected=i==(album?albumCard:favorite);
+            var r=PortraitCard(i);
+            Color paper=found?Color.Lerp(Milk,TrailFlower(i+1),.51f):new Color32(228,226,239,255);
+            Puff(r,paper,24,selected);
+            var center=r.center-Vector2.up*11;
+            float size=selected && found?93+3*Mathf.Sin(Time.unscaledTime*3):88;
+            Sticker(Square(center,size),i+(album?8:0),!found);
+            if(album)
             {
-                var r=new Rect(31+i%3*166,149+i/3*127,158,118);
-                JournalBox(r,new Color32(204,240,179,255),29);
-                if(villagePlots[i]==0) Text(r,"+",38);
-                else Sticker(new Rect(r.x+22,r.y+2,114,114),15+villagePlots[i]);
-                if(GUI.Button(r,GUIContent.none,GUIStyle.none)) PlaceGift(i,brush);
+                TrailBlossom(r.position+new Vector2(31,32),36,i+1);
+                if(i==CurrentLevel-1) JournalBox(new Rect(r.x+18,r.y+55,26,6),BerryInk,3);
             }
-            for(int i=0;i<8;i++)
+            else if(!found) Picture(new Rect(r.x+10,r.y+10,45,45),i<4?GuideIcon.Egg:TreasurePictures[i-4]);
+            if(album ? found : selected)
+                Sticker(new Rect(r.xMax-53,r.y+6,47,47),selected && !album?27:33);
+            string label=album?RegionNames[i]:found?PetName(i):i<4?"Egg":"Treasure";
+            if(!album && found && !string.IsNullOrWhiteSpace(petNames[i])) label=petNames[i];
+            BookText(new Rect(r.x+6,r.yMax-32,r.width-12,25),label,17);
+            if(!GUI.Button(r,GUIContent.none,GUIStyle.none)) continue;
+            GUI.FocusControl(null);
+            if(album) albumCard=i;
+            else if(!found) lockedPet=i;
+            else
             {
-                var r=new Rect(548+i%3*111,139+i/3*111,103,103);
-                JournalFrame(r,brush==i+1?MintPaper:Milk,19);
-                Sticker(InsetJournal(r,7),16+i);
-                if(GUI.Button(r,GUIContent.none,GUIStyle.none)) brush=i+1;
+                lockedPet=-1;
+                if(favorite!=i) { ChooseFriend(i); SaveProgress(); }
+                PlayCue(Cue.Pickup);
             }
-            if(Button(new Rect(770,361,103,103),"",31,brush==0)) brush=0;
-            Text(new Rect(20,414,320,64),brush==0?"Clear a spot":Gifts[brush-1]);
-            if(undoPlot>=0 && Button(new Rect(350,414,181,64),"Undo"))
+        }
+        JournalBox(new Rect(16,368,868,117),Milk,27);
+        if(album) DrawAlbumClue(total);
+        else if(lockedPet>=0 || favorite<0) DrawPetClue(total);
+        else DrawCare();
+    }
+
+    void DrawAlbumClue(int total)
+    {
+        bool found=(albumMask&(1<<albumCard))!=0;
+        if(destinationMaps)
+            GUI.DrawTextureWithTexCoords(new Rect(28,383,158,88),destinationMaps,new Rect(albumCard/8f,0,.125f,1));
+        for(int j=0;j<3;j++)
+            TrailBlossom(new Vector2(214+j*45,425+9*Mathf.Cos(j*3)),37+3*Mathf.Sin(Time.unscaledTime*4-j),albumCard+1);
+        Sticker(new Rect(324,403,46,46),39);
+        Sticker(new Rect(367,375,102,102),albumCard+8,!found);
+        BookText(new Rect(466,383,272,86),found?Visitors[albumCard]:albumCard>=LastOpenLevel?"Visit level "+(albumCard+1):"Follow the flowers",22);
+        Puff(new Rect(743,391,127,68),SkyPaper,27);
+        BookText(new Rect(743,391,127,68),total+" / 8",26);
+    }
+
+    void DrawPetClue(int total)
+    {
+        bool choose=lockedPet<0 && total>0;
+        int id=choose?System.Array.FindIndex(tierCounts,n=>n>0):Mathf.Max(0,lockedPet);
+        if(choose) Sticker(new Rect(54,382,90,90),32);
+        else Picture(new Rect(54,382,90,90),id<4?GuideIcon.Egg:TreasurePictures[id-4]);
+        Sticker(new Rect(153,402,50,50),39);
+        if(choose) Sticker(new Rect(218,386,80,80),id);
+        else Picture(new Rect(218,386,80,80),GuideIcon.Home);
+        Sticker(new Rect(310,402,50,50),39);
+        Sticker(new Rect(373,378,98,98),choose?27:id);
+        if(lockedPet>=0 && favorite>=0 && PictureButton(new Rect(792,387,74,76),35,SkyPaper))
+            lockedPet=-1;
+        BookText(new Rect(471,380,favorite>=0?316:390,94),choose?"Tap a friend":id<4?"Bring an egg home":"Bring treasure to the dock",20);
+    }
+
+    void DrawCare()
+    {
+        int id=favorite;
+        var input=new Rect(29,411,201,63);
+        for(int i=0;i<3;i++) Sticker(new Rect(70+i*41,370,40,40),27,friendship[id]<=i);
+        Puff(input,Milk,21);
+        Sticker(new Rect(35,423,39,39),38);
+        var field=new Rect(73,415,149,55);
+        if(bookName==null)
+        {
+            bookName=new GUIStyle(GUI.skin.textField){fontSize=18,alignment=TextAnchor.MiddleCenter,richText=false,padding=new RectOffset()};
+            foreach(var state in new[]{bookName.normal,bookName.focused,bookName.hover,bookName.active})
+            {
+                state.background=null;
+                state.scaledBackgrounds=System.Array.Empty<Texture2D>();
+                state.textColor=BerryInk;
+            }
+        }
+        GUI.SetNextControlName("PetNickname");
+        petNames[id]=GUI.TextField(field,petNames[id]??"",12,bookName);
+        if(string.IsNullOrEmpty(petNames[id]) && GUI.GetNameOfFocusedControl()!="PetNickname") BookText(field,PetName(id),18);
+        if(PictureButton(new Rect(239,378,91,97),36,Lilac,"Name"))
+        {
+            GUI.FocusControl(null);
+            petNames[id]=Nicknames[(System.Array.IndexOf(Nicknames,petNames[id])+1)%Nicknames.Length];
+        }
+        for(int i=0;i<3;i++)
+        {
+            if(!PictureButton(new Rect(350+i*131,378,122,97),27+i,i==0?RosePaper:i==1?LeafPaper:Honey,
+                i==0?"Pet":i==1?"Feed":"Play")) continue;
+            GUI.FocusControl(null);
+            CareForFriend(i);
+            return;
+        }
+        if(PictureButton(new Rect(763,378,108,97),37,SkyPaper,"Rest"))
+        {
+            GUI.FocusControl(null);
+            ChooseFriend(-1);
+            SaveProgress();
+        }
+    }
+
+    static Rect ToolCard(int i)=>new Rect(19+i%3*113,106+i/3*127,105,117);
+    static Rect GardenSpot(int i)=>new Rect(375+i%3*166,117+i/3*137,158,128);
+
+    void DrawVillagePage()
+    {
+        for(int i=0;i<9;i++)
+        {
+            int item=(i+1)%9;
+            Rect r=ToolCard(i);
+            bool active=item==brush;
+            Puff(r,active?Honey:i==8?RosePaper:Milk,24,active);
+            Sticker(Square(r.center,88),item==0?31:15+item);
+            if(active) Sticker(new Rect(r.xMax-39,r.y+3,36,36),33);
+            if(GUI.Button(r,GUIContent.none,GUIStyle.none))
+            {
+                brush=item;
+                villageLesson=false;
+            }
+        }
+        JournalBox(new Rect(362,105,521,290),new Color32(98,188,154,255),28);
+        AssignResidents();
+        for(int i=0;i<6;i++)
+        {
+            Rect r=GardenSpot(i);
+            JournalBox(r,(i+i/3)%2==0?LeafPaper:new Color32(212,245,170,255),26);
+            int item=villagePlots[i];
+            if(item==0)
+            {
+                JournalBox(Square(r.center,63),Milk,32);
+                JournalBox(Square(r.center,14),JournalTeal,6);
+                JournalBox(new Rect(r.center.x-20,r.center.y-5,40,10),JournalTeal,5);
+                JournalBox(new Rect(r.center.x-5,r.center.y-20,10,40),JournalTeal,5);
+            }
+            else
+            {
+                float age=Time.unscaledTime-placedAt;
+                float pop=undoPlot==i && age<.32f?10*Mathf.Sin(age*9.82f):0;
+                Sticker(Square(r.center,116+pop),15+item);
+                if(plotSpecies[i]>=0)
+                {
+                    var photo=new Rect(r.xMax-58,r.yMax-58,56,56);
+                    JournalBox(photo,Milk,28);
+                    Sticker(InsetJournal(photo,3),plotSpecies[i]);
+                }
+            }
+            if(GUI.Button(r,GUIContent.none,GUIStyle.none))
+            {
+                villageLesson=false;
+                PlaceGift(i,brush);
+                placedAt=Time.unscaledTime;
+            }
+        }
+        var bar=new Rect(362,404,404,79);
+        JournalBox(bar,Milk,24);
+        Sticker(new Rect(374,409,68,68),brush==0?31:15+brush);
+        Sticker(new Rect(451,422,44,44),39);
+        Sticker(new Rect(505,412,62,62),32);
+        BookText(new Rect(570,407,185,72),brush==0?"Clear a spot":Gifts[brush-1],20);
+        var undo=new Rect(774,404,107,79);
+        if(undoPlot>=0)
+        {
+            if(PictureButton(undo,35,SkyPaper))
             {
                 PlaceGift(undoPlot,undoItem);
                 undoPlot=-1;
             }
         }
-        else
+        else Sticker(Square(undo.center,60),35,true);
+        int empty=System.Array.IndexOf(villagePlots,0);
+        if(!villageLesson || empty<0 || brush==0) return;
+        // Demonstrate both taps without modifying the child's village.
+        float t=Mathf.Repeat(Time.unscaledTime-lessonStart,3.8f);
+        var target=GardenSpot(empty).center;
+        Vector2 tip=Vector2.Lerp(ToolCard(brush-1).center,target,Mathf.SmoothStep(0,1,(t-.85f)/1.1f));
+        float tap=Mathf.Min(Mathf.Abs(t-.56f),Mathf.Abs(t-2.24f));
+        Color old=GUI.color;
+        if(t>2.24f)
         {
-            bool album=friendPage==1;
-            int total=0;
-            for(int i=0;i<8;i++)
-            {
-                bool found=album?(albumMask&(1<<i))!=0:tierCounts[i]>0;
-                if(found) total++;
-                bool selected=i==(album?albumCard:favorite);
-                var r=new Rect(22+i%4*215,101+i/4*137,208,128);
-                JournalFrame(r,selected?MintPaper:Milk,19);
-                Sticker(new Rect(r.center.x-46,r.y+3,92,92),i+(album?8:0),!found);
-                if(album || selected)
-                    Sticker(new Rect(r.x+9,r.y+7,39,39),album?30:27);
-                string label=album?RegionNames[i]:found?PetName(i):i<4?"Hatch an egg":"Find treasure";
-                Text(new Rect(r.x,r.yMax-37,r.width,31),label,18);
-                if(GUI.Button(r,GUIContent.none,GUIStyle.none))
-                {
-                    if(album) albumCard=i;
-                    else if(found && favorite!=i) { ChooseFriend(i); PlayCue(Cue.Pickup); SaveProgress(); }
-                }
-            }
-            if(album)
-            {
-                bool found=(albumMask&(1<<albumCard))!=0;
-                JournalBox(new Rect(32,389,84,84),TrailFlower(albumCard+1),42);
-                Sticker(new Rect(39,396,70,70),found?albumCard+8:30);
-                Text(new Rect(120,388,565,84),found?Visitors[albumCard]:albumCard>=LastOpenLevel?
-                    "Reach "+RegionNames[albumCard]:"Follow the flowers in "+RegionNames[albumCard]);
-                Text(new Rect(700,388,174,84),total+" / 8",32);
-            }
-            else if(favorite<0)
-                Text(new Rect(20,385,860,87),total==0?"Bring an egg home to meet your first friend!":"Tap a pet to take it along");
-            else
-            {
-                int id=favorite;
-                Text(new Rect(24,369,219,34),"Name",18);
-                var field=new GUIStyle(GUI.skin.textField){fontSize=22,alignment=TextAnchor.MiddleCenter,richText=false};
-                var input=new Rect(24,404,219,65);
-                petNames[id]=GUI.TextField(input,petNames[id]??"",12,field);
-                if(string.IsNullOrEmpty(petNames[id]) && GUIUtility.keyboardControl==0) Text(input,PetName(id));
-                if(Button(new Rect(252,404,122,65),"Pick one"))
-                    petNames[id]=Nicknames[(System.Array.IndexOf(Nicknames,petNames[id])+1)%Nicknames.Length];
-                for(int i=0;i<3;i++)
-                {
-                    Sticker(new Rect(433+i*44,368,35,35),27,friendship[id]<=i);
-                    if(Button(new Rect(384+i*122,404,116,65),i==0?"Pet":i==1?"Feed":"Play",27+i)) CareForFriend(i);
-                }
-                if(Button(new Rect(758,404,118,65),"Rest")) { ChooseFriend(-1); SaveProgress(); }
-            }
+            GUI.color=new Color(1,1,1,.68f*Mathf.Clamp01((3.65f-t)*2));
+            Sticker(Square(target,108),15+brush);
         }
-        GUI.matrix=previous;
+        GUI.color=new Color(1,1,1,Mathf.Clamp01(Mathf.Min(t,3.4f-t)*4));
+        float size=84-19*Mathf.Clamp01(1-tap*4);
+        Sticker(new Rect(tip-Vector2.one*(size*.125f),Vector2.one*size),32);
+        GUI.color=old;
     }
 }

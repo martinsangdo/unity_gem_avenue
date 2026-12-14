@@ -69,15 +69,14 @@ public sealed partial class EggRaid
 
     Rect RouteRow(int index)
     {
+        // Draw and test the same eight postcards, in map order.
         Rect panel=ManagerRect;
-        float row=panel.height/6;
-        if(index>=1 && index<=8)
-        {
-            float w=panel.width*.5f;
-            return new Rect(panel.x+(index-1)%2*w+3,panel.yMax-(2+(index-1)/2)*row,w-6,row*.92f);
-        }
-        if(index==9) index=5;
-        return new Rect(panel.x+row*.25f,panel.yMax-(index+1)*row,panel.width-row*.5f,row*.9f);
+        float h=panel.height, pad=h*.024f, header=h*.15f;
+        if(index==9) return new Rect(panel.xMax-pad-header,panel.yMax-pad-header,header,header);
+        if(index==0) return new Rect(panel.x+pad,panel.yMax-pad-header,panel.width-3*pad-header,header);
+        float width=(panel.width-5*pad)/4, height=(h-header-4*pad)/2;
+        return new Rect(panel.x+pad+(index-1)%4*(width+pad),
+            panel.yMax-header-2*pad-height-(index-1)/4*(height+pad),width,height);
     }
 
     ShopAction RouteAction(Vector2 point)
@@ -89,38 +88,52 @@ public sealed partial class EggRaid
 
     void DrawRoutes(GUIStyle style)
     {
-        GUI.DrawTexture(GuiRect(ManagerRect),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.07f,.14f,.18f,.98f),0,10);
-        HudText(GuiRect(RouteRow(0)),"Choose a ferry destination",style,Color.white);
-        var labels=new GUIStyle(style){alignment=TextAnchor.MiddleLeft};
+        JournalBox(new Rect(0,0,Screen.width,Screen.height),new Color(.09f,.06f,.22f,.68f),0);
+        Rect header=GuiRect(RouteRow(0)), close=GuiRect(RouteRow(9));
+        Puff(GuiRect(ManagerRect),Color.Lerp(Milk,SkyPaper,.35f),header.height*.52f);
+        JournalArt(new Rect(header.x,header.y,header.height,header.height),JournalPicture.Ferry);
+        header.xMin+=header.height;
+        BookText(header,"Where shall we sail?",Mathf.RoundToInt(header.height*.41f));
+        Puff(close,RosePaper,close.height*.45f);
+        Sticker(InsetJournal(close,close.height*.16f),34);
+
+        int unlocked=LastOpenLevel;
         for(int level=1;level<=RegionNames.Length;level++)
         {
-            bool open=level<=LastOpenLevel;
-            string detail=level==CurrentLevel ? "You are here" : open ? "Sail here" :
-                level==3 ? "Discover all four tidal animals" : "Complete Level "+(level-1);
-            Rect row=GuiRect(RouteRow(level));
-            Color fill=open && level!=CurrentLevel ? new Color(.09f,.39f,.33f) : new Color(.21f,.26f,.28f);
-            GUI.DrawTexture(row,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,fill,0,10);
-            float inset=row.height*.10f;
-            Rect content=row;
-            content.xMin+=inset;
+            bool open=level<=unlocked, here=level==CurrentLevel;
+            Rect card=GuiRect(RouteRow(level));
+            float w=card.width, h=card.height;
+            Color fill=here?Honey:open?Color.Lerp(Milk,TrailFlower(level),.48f):new Color32(225,222,237,255);
+            Puff(card,fill,h*.15f,here);
             if(destinationMaps)
             {
-                int count=RegionNames.Length;
-                float aspect=destinationMaps.width/(float)(count*destinationMaps.height);
-                float height=Mathf.Min(row.height-2*inset,row.width*.28f/aspect);
-                var thumbnail=new Rect(content.x,row.center.y-height*.5f,height*aspect,height);
-                GUI.DrawTextureWithTexCoords(thumbnail,destinationMaps,new Rect((level-1f)/count,0,1f/count,1));
-                content.xMin=thumbnail.xMax+2*inset;
+                float aspect=destinationMaps.width/(float)(RegionNames.Length*destinationMaps.height);
+                float height=Mathf.Min(h*.51f,w*.86f/aspect);
+                var map=new Rect(card.center.x-height*aspect*.5f,card.y+h*.075f,height*aspect,height);
+                GUI.DrawTextureWithTexCoords(map,destinationMaps,new Rect((level-1)/8f,0,.125f,1));
             }
-            content.xMax-=inset;
-            labels.fontSize=Mathf.RoundToInt(row.height*.25f);
-            content.height*=.50f;
-            HudText(content,level+"  "+RegionNames[level-1],labels,Color.white);
-            content.y+=content.height;
-            labels.fontSize=Mathf.RoundToInt(row.height*.20f);
-            HudText(content,detail,labels,new Color(1,.91f,.64f));
+            var badge=new Rect(card.x+w*.055f,card.y+h*.055f,h*.2f,h*.2f);
+            JournalBox(badge,Milk,badge.height*.5f);
+            BookText(badge,level.ToString(),Mathf.RoundToInt(h*.13f));
+            BookText(new Rect(card.x,card.y+h*.55f,w,h*.16f),RegionNames[level-1],Mathf.RoundToInt(w*.092f));
+
+            var strip=new Rect(card.x+w*.08f,card.y+h*.72f,w*.84f,h*.22f);
+            JournalBox(strip,here?Milk:open?MintPaper:Milk,strip.height*.5f);
+            var icon=Square(new Vector2(strip.x+strip.height*.58f,strip.center.y),strip.height*.96f);
+            if(here || !open) Sticker(icon,here?48:47);
+            else JournalArt(icon,JournalPicture.Ferry);
+            strip.xMin=icon.xMax;
+            if(!open && level==3)
+            {
+                for(int i=0;i<4;i++)
+                    Sticker(Square(new Vector2(strip.x+strip.width*(i+.5f)/4,strip.center.y),strip.width*.24f),4+i,tierCounts[4+i]==0);
+            }
+            else
+            {
+                string hint=here?"Here":open?"Sail":"Finish "+(level-1);
+                BookText(strip,hint,Mathf.RoundToInt(w*.105f));
+            }
         }
-        HudButton(RouteRow(9),"Close","",style,new Color(.16f,.28f,.32f));
     }
 
     void BuildTrail()

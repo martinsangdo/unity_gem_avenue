@@ -42,28 +42,16 @@ public sealed partial class EggRaid
             scenery.Finish("Village gardens",islandMaterial,villageBuildings);
         }
 
-        // One resident for each kind collected, up to the number of furnished lots.
-        // Settle swimmers first so a turtle can enjoy the pond even in a full village.
-        int placed=0;
-        for(int pass=0;pass<2;pass++)
+        AssignResidents();
         for(int i=0;i<builtPlots.Length;i++)
         {
-            if((builtPlots[i]==4)!=(pass==0)) continue;
-            int kind=-1;
-            for(int j=0;builtPlots[i]!=0 && j<tierCounts.Length;j++)
-            {
-                int k=pass==0 ? (j+5)%tierCounts.Length : j;
-                if(tierCounts[k]==0 || (placed&(1<<k))!=0) continue;
-                kind=k;
-                break;
-            }
+            int kind=plotSpecies[i];
             if(kind<0)
             {
                 if(residents[i]) Destroy(residents[i].gameObject);
                 residents[i]=null;
                 continue;
             }
-            placed|=1<<kind;
             if(residents[i] && residentSpecies[i]==kind) continue;
             if(residents[i]) Destroy(residents[i].gameObject);
             var pet=new GameObject(PetName(kind)+" villager").transform;
@@ -75,6 +63,30 @@ public sealed partial class EggRaid
             residentSpecies[i]=kind;
         }
         TickVillage();
+    }
+
+    readonly int[] plotSpecies=new int[6];
+
+    void AssignResidents()
+    {
+        // One resident for each kind collected, up to the number of furnished lots.
+        // Settle swimmers first so a turtle can enjoy the pond even in a full village.
+        int placed=0;
+        for(int pass=0;pass<2;pass++)
+        for(int i=0;i<villagePlots.Length;i++)
+        {
+            if((villagePlots[i]==4)!=(pass==0)) continue;
+            int kind=-1;
+            for(int j=0;villagePlots[i]!=0 && j<tierCounts.Length;j++)
+            {
+                int k=pass==0 ? (j+5)%tierCounts.Length : j;
+                if(tierCounts[k]==0 || (placed&(1<<k))!=0) continue;
+                kind=k;
+                break;
+            }
+            plotSpecies[i]=kind;
+            if(kind>=0) placed|=1<<kind;
+        }
     }
 
     void TickVillage()

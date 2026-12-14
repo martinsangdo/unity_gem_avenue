@@ -85,7 +85,7 @@ public sealed partial class EggRaid : MonoBehaviour
         get
         {
             var safe=Screen.safeArea;
-            float w=Mathf.Min(safe.width*.8f,safe.height*.99f), h=safe.height*.73f;
+            float w=Mathf.Min(safe.width*.94f,safe.height*1.44f), h=safe.height*.93f;
             return new Rect(safe.center.x-w/2,safe.center.y-h/2,w,h);
         }
     }
@@ -93,11 +93,11 @@ public sealed partial class EggRaid : MonoBehaviour
     Rect ControlRect(ShopAction action)
     {
         var r=ManagerRect;
-        float row=r.height/7, pad=row*.13f;
+        float row=r.height/7, pad=Mathf.Min(row*.13f,Mathf.Max(0,row-44));
         if(action==ShopAction.Page) return new Rect(r.x+pad,r.y+row+pad,r.width-2*pad,row-pad);
         if(action==ShopAction.Pets) return new Rect(r.xMax-row,r.yMax-row,row,row);
         if(action==ShopAction.Rarest || action==ShopAction.Auto)
-            return new Rect(r.x+pad+(action==ShopAction.Auto?r.width*.5f:0),r.y+pad,r.width*.5f-2*pad,row);
+            return new Rect(r.x+pad+(action==ShopAction.Auto?r.width*.5f:0),r.y+pad,r.width*.5f-2*pad,row-pad);
         int index=(int)action-(int)ShopAction.MinusSun;
         return new Rect(r.xMax-(index%2==0?2:1)*row-pad,r.yMax-(index/2+2)*row,row-pad,row-pad);
     }
@@ -429,7 +429,11 @@ public sealed partial class EggRaid : MonoBehaviour
 
     void OnDestroy()
     {
-        if(friendsOpen) SetFriends(false);
+        if(friendsOpen)
+        {
+            Time.timeScale=timeScaleBeforeSettings;
+            Input.simulateMouseWithTouches=false;
+        }
         if(pocketArt) Destroy(pocketArt);
         ReleaseSettings();
         if (islandMaterial) Destroy(islandMaterial);
@@ -878,28 +882,6 @@ public sealed partial class EggRaid : MonoBehaviour
         GUI.color=Color.white;
     }
 
-    static void HudButton(Rect target, string title, string detail, GUIStyle style, Color fill)
-    {
-        var rect=GuiRect(target);
-        GUI.DrawTexture(rect,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,fill,0,10);
-        HudButtonLabel(rect,title,detail,style);
-    }
-
-    static void HudButtonLabel(Rect rect,string title,string detail,GUIStyle style)
-    {
-        style.fontSize=Mathf.RoundToInt(rect.height*.36f);
-        if(detail.Length==0) HudText(rect,title,style,Color.white);
-        else
-        {
-            rect.height*=.5f;
-            rect.y+=1;
-            HudText(rect,title,style,Color.white);
-            rect.y+=rect.height-2;
-            style.fontSize=Mathf.RoundToInt(rect.height*.55f);
-            HudText(rect,detail,style,new Color(1,.91f,.64f));
-        }
-    }
-
     void DrawMovementPad()
     {
         void Disc(Vector2 center,float radius,Color color)
@@ -910,11 +892,17 @@ public sealed partial class EggRaid : MonoBehaviour
 
         Vector2 center=StickHome;
         float radius=StickRadius;
-        Disc(center,radius*.88f,new Color(.84f,.94f,.93f,.88f));
-        Disc(center,radius*.84f,new Color(.08f,.16f,.18f,.76f));
+        Disc(center,radius*.9f,new Color(1,.97f,.83f,.86f));
+        Disc(center,radius*.83f,new Color(.18f,.13f,.35f,.57f));
+        for(int i=0;i<4;i++)
+        {
+            var offset=(i%2==0?Vector2.right:Vector2.up)*(i<2?1:-1);
+            Disc(center+offset*radius*.66f,radius*.066f,Milk);
+        }
         Vector2 knob=center+drag*radius*.49f;
-        Disc(knob,radius*.31f,new Color(.14f,.36f,.38f));
-        Disc(knob,radius*.26f,new Color(.91f,.98f,.96f));
+        Disc(knob,radius*.35f,BerryInk);
+        Disc(knob,radius*.30f,MintPaper);
+        Disc(knob+new Vector2(-.09f,.12f)*radius,radius*.075f,Color.white);
     }
 
     void OnGUI()
@@ -939,6 +927,7 @@ public sealed partial class EggRaid : MonoBehaviour
         if(friendsOpen) { DrawFriends(style); return; }
         if(routeMenu) { DrawRoutes(style); return; }
         if(settingsOpen) { DrawSettings(style); return; }
+        if(editingDisplay) { DrawDisplayBook(); return; }
         // Keep labels readable close to the base and clear the HUD while raiding.
         if(!OnTrail && view && (runner.position-home).sqrMagnitude < 100)
         {
@@ -956,67 +945,29 @@ public sealed partial class EggRaid : MonoBehaviour
             }
         }
         float y=Screen.height-safe.yMax+8;
-        if(!editingDisplay) DrawGuide(safe,h,style);
-        if(atSea && showMinimap && !editingDisplay) DrawIslandChart(safe,y+h*1.03f);
-        var slate=new Color(.11f,.20f,.24f,.92f);
-        var green=new Color(.03f,.40f,.28f,.96f);
+        DrawGuide(safe,h,style);
+        if(atSea && showMinimap) DrawIslandChart(safe,y+h*1.13f);
         if(expeditionLevel==6)
         {
-            if(!editingDisplay)
-            {
-                if(satchelOpen) { DrawOpenSatchel(style); return; }
-                DrawRiverSatchel();
-            }
+            if(satchelOpen) { DrawOpenSatchel(style); return; }
+            DrawRiverSatchel();
         }
         else
         {
-            string balance=$"Coins {coins}";
-            float countWidth=style.CalcSize(new GUIContent(balance)).x+4;
-            HudText(new Rect(safe.xMax-countWidth-12,y,countWidth,h*.65f),balance,style,new Color(1,.85f,.32f));
-            style.fontSize=Mathf.RoundToInt(h*.34f);
-            style.alignment=TextAnchor.MiddleCenter;
-            style.wordWrap=false;
-            HudButton(ShopRect,$"Speed {RunSpeed:F1}",speedLevel==MaxSpeedLevel?"MAX":$"↑ {UpgradeCost} coins",
-                style,coins>=UpgradeCost && speedLevel<MaxSpeedLevel?green:slate);
-            HudButton(BaseRect,$"Base {Shown}/{DisplayCapacity}",baseLevel==MaxBaseLevel?"MAX":$"+4 slots · {BaseCost} coins",
-                style,coins>=BaseCost && baseLevel<MaxBaseLevel?green:slate);
-            HudButton(PetsRect,"Display pets","",style,new Color(.08f,.34f,.42f,.95f));
-            if(!editingDisplay) HudButton(SettingsRect,"Settings","",style,slate);
+            DrawWallet(safe,y,h);
+            DrawUpgrade(ShopRect,true);
+            DrawUpgrade(BaseRect,false);
+            HudTile(PetsRect,45,"Display",Lilac);
+            HudTile(SettingsRect,40,"Settings",SkyPaper);
         }
-        if(OfferCliffs && !editingDisplay)
+        if(OfferCliffs)
         {
-            HudButton(CliffChoice(false),"Stay here","Lantern dock",style,slate);
-            HudButton(CliffChoice(true),"Sail on","Windward Cliffs",style,green);
+            HudTile(CliffChoice(false),26,"Stay",Milk);
+            HudTile(CliffChoice(true),0,"Sail on",MintPaper,JournalPicture.Ferry);
         }
-        else if(CanSail && !editingDisplay && expeditionLevel==6) DrawRiverDockAction(FerryRect,JournalPicture.Ferry,"Travel",style);
-        else if(CanSail && !editingDisplay) HudButton(FerryRect,"Board ferry",LastOpenLevel>2?"Destinations":atSea?"Home harbor":"Tidal Islands",style,green);
-        if(!editingDisplay) DrawLocalActions(style);
+        else if(CanSail) HudTile(FerryRect,0,"Travel",MintPaper,JournalPicture.Ferry);
+        DrawLocalActions();
         DrawMovementPad();
-        if(!editingDisplay) DrawFriendsButton(style);
-        GUI.backgroundColor=Color.white;
-        var baseStyle=new GUIStyle(GUI.skin.box){fontSize=Mathf.RoundToInt(h*.37f),alignment=TextAnchor.MiddleCenter};
-        if(editingDisplay)
-        {
-            Rect panel=ManagerRect;
-            GUI.color=new Color(.09f,.15f,.18f,.98f);
-            GUI.DrawTexture(GuiRect(panel),Texture2D.whiteTexture);
-            GUI.color=Color.white;
-            float row=panel.height/7;
-            GUI.Label(GuiRect(new Rect(panel.x+8,panel.yMax-row,panel.width-row-8,row)),$"Display pets   {Shown}/{DisplayCapacity}",baseStyle);
-            for(int rowIndex=0;rowIndex<4;rowIndex++)
-            {
-                int i=(wildlifePage?4:0)+rowIndex;
-                GUI.Label(GuiRect(new Rect(panel.x+8,panel.yMax-(rowIndex+2)*row,panel.width-2*row-16,row)),
-                    $"{PetName(i)}   {VisibleCount(i)} / {tierCounts[i]} owned",baseStyle);
-            }
-            for(int i=(int)ShopAction.Pets;i<=(int)ShopAction.Page;i++)
-            {
-                var action=(ShopAction)i;
-                string label=action==ShopAction.Page?(wildlifePage?"View egg pets":"View island animals"):action==ShopAction.Pets?"Done":action==ShopAction.Rarest?"Show rarest":
-                    action==ShopAction.Auto?"Auto: latest":(i-(int)ShopAction.MinusSun)%2==0?"−":"+";
-                GUI.Box(GuiRect(ControlRect(action)),label,baseStyle);
-            }
-        }
-        GUI.backgroundColor=Color.white;
+        DrawFriendsButton(style);
     }
 }

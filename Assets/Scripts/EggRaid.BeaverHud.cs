@@ -29,23 +29,12 @@ public sealed partial class EggRaid
         GUI.DrawTexture(rect,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,color,0,corner);
     }
 
-    static void JournalFrame(Rect rect,Color fill,float corner)
-    {
-        var shadow=rect;
-        shadow.y+=3;
-        JournalBox(shadow,new Color(.09f,.16f,.14f,.55f),corner);
-        JournalBox(rect,JournalInk,corner);
-        rect=InsetJournal(rect,2);
-        JournalBox(rect,JournalEdge,corner-1);
-        JournalBox(InsetJournal(rect,2),fill,Mathf.Max(1,corner-3));
-    }
-
     static Rect InsetJournal(Rect rect,float inset)=>new Rect(rect.x+inset,rect.y+inset,
         rect.width-2*inset,rect.height-2*inset);
 
     void JournalText(Rect rect,string label,GUIStyle style,Color color,int size,TextAnchor alignment)
     {
-        journalLabel??=new GUIStyle(style){wordWrap=false};
+        journalLabel??=new GUIStyle(style){wordWrap=false,richText=false};
         journalLabel.fontSize=size;
         journalLabel.alignment=alignment;
         journalLabel.normal.textColor=color;
@@ -56,7 +45,7 @@ public sealed partial class EggRaid
     {
         float unit=Mathf.Min(h,safe.width/12f);
         Rect card=new Rect(safe.x+10,Screen.height-safe.yMax+9,unit*5.55f,unit*1.55f);
-        JournalFrame(card,JournalPaper,unit*.24f);
+        Puff(card,Milk,unit*.42f);
         Rect ferry=new Rect(card.x+unit*.10f,card.y+unit*.13f,unit*1.35f,unit*1.35f);
         JournalArt(ferry,JournalPicture.Ferry);
         float x=card.x+unit*1.50f;
@@ -102,7 +91,7 @@ public sealed partial class EggRaid
     void DrawRiverSatchel()
     {
         var button=GuiRect(SatchelButton);
-        JournalFrame(button,JournalTeal,button.height*.32f);
+        Puff(button,Honey,button.height*.38f);
         JournalArt(InsetJournal(button,4),JournalPicture.Bag);
     }
 
@@ -114,7 +103,7 @@ public sealed partial class EggRaid
         {
             var safe=Screen.safeArea;
             float width=Mathf.Min(safe.width*.68f,Mathf.Max(252,safe.height*.54f));
-            float height=Mathf.Min(safe.height*.82f,ShopRect.height*5.85f);
+            float height=Mathf.Min(safe.height*.85f,ShopRect.height*6.18f);
             return new Rect(safe.xMax-width-10,safe.yMax-height-9,width,height);
         }
     }
@@ -136,36 +125,16 @@ public sealed partial class EggRaid
     void DrawOpenSatchel(GUIStyle style)
     {
         var panel=GuiRect(SatchelPanel);
-        JournalFrame(panel,JournalPaper,16);
+        Puff(panel,JournalPaper,ShopRect.height*.48f);
         float size=ShopRect.height;
         JournalArt(new Rect(panel.x+7,panel.y+5,size*.9f,size*.9f),JournalPicture.Bag);
         JournalArt(new Rect(panel.x+size*1.04f,panel.y+size*.29f,size*.52f,size*.52f),JournalPicture.Coin);
         JournalText(new Rect(panel.x+size*1.61f,panel.y+6,panel.width*.35f,size*.9f),coins.ToString(),
             style,JournalInk,Mathf.RoundToInt(size*.40f),TextAnchor.MiddleLeft);
-        JournalText(GuiRect(SatchelButton),"×",style,JournalInk,Mathf.RoundToInt(size*.66f),TextAnchor.MiddleCenter);
-        for(int i=0;i<SatchelActions.Length;i++)
-        {
-            var row=GuiRect(SatchelRow(i));
-            string title=i==0 ? $"Speed  {RunSpeed:F1}" : i==1 ? $"Base  {Shown}/{DisplayCapacity}" :
-                i==2 ? "Display pets" : "Settings";
-            string cost=i==0 ? speedLevel==MaxSpeedLevel ? "MAX" : UpgradeCost.ToString() :
-                i==1 ? baseLevel==MaxBaseLevel ? "MAX" : BaseCost.ToString() : "";
-            JournalBox(row,JournalTeal,8);
-            JournalText(new Rect(row.x+12,row.y,row.width-24,row.height),title,style,JournalPaper,
-                Mathf.RoundToInt(row.height*.43f),TextAnchor.MiddleLeft);
-            if(i>=2) continue;
-            if(cost!="MAX") JournalArt(new Rect(row.xMax-row.height*1.48f,row.y+row.height*.22f,row.height*.58f,row.height*.58f),JournalPicture.Coin);
-            JournalText(new Rect(row.x,row.y,row.width-10,row.height),cost,style,JournalPaper,
-                Mathf.RoundToInt(row.height*.40f),TextAnchor.MiddleRight);
-        }
-    }
-
-    void DrawRiverDockAction(Rect target,JournalPicture icon,string label,GUIStyle style)
-    {
-        var rect=GuiRect(target);
-        JournalFrame(rect,JournalTeal,rect.height*.25f);
-        JournalArt(new Rect(rect.x+4,rect.y+3,rect.height-6,rect.height-6),icon);
-        var text=new Rect(rect.x+rect.height,rect.y,rect.width-rect.height-5,rect.height);
-        JournalText(text,label,style,JournalPaper,Mathf.RoundToInt(rect.height*.31f),TextAnchor.MiddleCenter);
+        Sticker(InsetJournal(GuiRect(SatchelButton),size*.14f),34);
+        DrawUpgrade(SatchelRow(0),true);
+        DrawUpgrade(SatchelRow(1),false);
+        HudTile(SatchelRow(2),45,"Display pets",Lilac);
+        HudTile(SatchelRow(3),40,"Settings",SkyPaper);
     }
 }

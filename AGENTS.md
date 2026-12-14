@@ -25,8 +25,14 @@ Each region has an optional flower-marked path that rejoins the main route. A lo
 
 Orchard hedges, reef plants and mangrove roots turn the first three journeys. The cliff route doubles back before the ram and the ash trail climbs around two lava tubes. The final regions extend into the outer banks, upper snowfield and cave galleries. Follow the wide route first, then look for passages between flowers or capped stones. Run `ScenicRoutes.Run` in batch Play Mode to check both directions on the flower paths and their visitor reveals.
 
+The paw opens a paused picture book in every region. The first hatch chooses a companion. Tap an owned pet to swap, type a name beside the pencil or tap the dice for a suggestion, and tap the sleeping chick to travel alone. Locked cards show egg or treasure clues. Pet, Feed and Play earn hearts. Three hearts give that pet a bow and a spinning play trick. Each flower trail visitor adds one permanent album picture. Album cards show the destination thumbnail and trail flower color. A hand demonstrates tapping a decoration on the left and then a village plot on the right. Village edits use six shared plots with free decorations, an eraser and a one-step Undo arrow. The miniature village and its residents appear behind the Harbor hatchery. Friends save in the existing progress slot. Run FriendsCheck.Run in landscape batch Play Mode for migration, travel, discovery, care and restoration. Check the paw, name keyboard, all tabs and Back on a touch device.
+
+Across all eight regions the objective badge pairs a picture and a direction arrow with progress sockets. The shoe buys speed, the display stand buys four more slots, and the Display button manages the pets on show. A plus means affordable, a lock means more coins are needed and a check means fully upgraded. Beaver Bend keeps these controls in the satchel. Ferry postcards use a pin for the current island, a ferry for travel and a padlock for unavailable places. Keep the reset warning and cancellation step in Settings. FriendsCheck.Run exercises the menu targets, upgrades and Back as well as the book.
+
 ## Where to make changes
 
+- `EggRaid.Hud.cs` draws shared action controls, upgrade prices, wallet and pet display. Keep the screen-space hit rectangles in sync with the pictures.
+- `EggRaid.Friends.cs` handles the book and saved choices. `PocketArt.cs` draws stickers. `EggRaid.Companion.cs` follows the courier. `EggRaid.Village.cs` and `VillageArt.cs` handle residents and plots.
 - `Assets/Scripts/EggRaid.Guide.cs` pairs objective pictures with a camera-relative direction arrow. `TrailSignal.cs` shows a raised hand or footprints using the crossing’s hazard state. Keep both cues usable with sound muted.
 - `Assets/Scripts/EggRaid.cs` handles movement, camera, egg raids, pet displays, and saved progress.
 - `Assets/Scripts/EggRaid.Tidepool.cs` handles region travel, treasure discoveries, hints, and the island minimap.

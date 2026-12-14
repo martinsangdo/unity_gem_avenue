@@ -67,9 +67,9 @@ public sealed partial class EggRaid
     Rect SettingsRow(int row)
     {
         Rect panel=ManagerRect;
-        float height=panel.height/6;
-        return new Rect(panel.x+height*.3f,panel.yMax-(row+1)*height,
-            panel.width-height*.6f,height*.86f);
+        float step=panel.height*.19f;
+        return new Rect(panel.x+step*.38f,panel.yMax-panel.height*.02f-(row+1)*step,
+            panel.width-step*.76f,step*.89f);
     }
 
     ShopAction SettingsActionAt(Vector2 point)
@@ -146,29 +146,48 @@ public sealed partial class EggRaid
 
     void DrawSettings(GUIStyle style)
     {
-        GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture,
-            ScaleMode.StretchToFill,true,0,new Color(.04f,.09f,.12f,.66f),0,0);
-        GUI.DrawTexture(GuiRect(ManagerRect),Texture2D.whiteTexture,
-            ScaleMode.StretchToFill,true,0,new Color(.09f,.16f,.2f,.98f),0,10);
-        var button=new Color(.12f,.31f,.37f);
-        var danger=new Color(.56f,.19f,.16f);
-        HudText(GuiRect(SettingsRow(0)),confirmingReset?"Reset game?":"Settings",style,Color.white);
+        JournalBox(new Rect(0,0,Screen.width,Screen.height),new Color(.09f,.06f,.22f,.68f),0);
+        var title=GuiRect(SettingsRow(0));
+        float h=title.height;
+        Puff(GuiRect(ManagerRect),Color.Lerp(Milk,confirmingReset?RosePaper:Lilac,.26f),h*.53f);
+        Sticker(new Rect(title.x,title.y,h,h),confirmingReset?55:40);
+        BookText(title,confirmingReset?"Erase everything?":"Settings",Mathf.RoundToInt(h*.43f));
+
+        void Row(int index,string label,int icon,Color fill)
+        {
+            var row=GuiRect(SettingsRow(index));
+            Puff(row,fill,h*.4f);
+            Sticker(new Rect(row.x+h*.22f,row.y+h*.1f,h*.8f,h*.8f),icon);
+            BookText(row,label,Mathf.RoundToInt(h*.34f));
+        }
+        void Toggle(int index,string label,int icon,bool on)
+        {
+            Row(index,label,icon,on?SkyPaper:Milk);
+            var row=GuiRect(SettingsRow(index));
+            var track=new Rect(row.xMax-h*1.55f,row.center.y-h*.3f,h*1.3f,h*.6f);
+            JournalBox(track,on?JournalTeal:BerryInk,h*.3f);
+            var knob=Square(new Vector2(on?track.xMax-h*.3f:track.x+h*.3f,track.center.y),h*.52f);
+            JournalBox(knob,Milk,h*.26f);
+            Sticker(knob,on?33:34);
+        }
         if(confirmingReset)
         {
-            Rect message=SettingsRow(2);
-            message.height+=SettingsRow(1).y-message.y;
-            style.wordWrap=true;
-            style.fontSize=Mathf.RoundToInt(SettingsRow(1).height*.33f);
-            HudText(GuiRect(message),"Your pets, coins, upgrades and island progress will be erased.",style,Color.white);
-            HudButton(SettingsRow(3),"Cancel","",style,button);
-            HudButton(SettingsRow(4),"Erase progress","",style,danger);
+            var warning=GuiRect(SettingsRow(1));
+            for(int i=0;i<6;i++)
+            {
+                int icon=i switch { 0=>0, 1=>46, 2=>44, 3=>25, 4=>39, _=>43 };
+                Sticker(Square(new Vector2(warning.center.x+(i-2.5f)*h,warning.center.y),h*.91f),icon);
+            }
+            BookText(GuiRect(SettingsRow(2)),"All pets, coins, upgrades and progress will be lost.",Mathf.RoundToInt(h*.25f));
+            Row(3,"Cancel",35,MintPaper);
+            Row(4,"Erase progress",43,RosePaper);
         }
         else
         {
-            HudButton(SettingsRow(1),"Sound  "+(soundOn?"On":"Off"),"",style,button);
-            HudButton(SettingsRow(2),"Minimap  "+(showMinimap?"Shown":"Hidden"),"",style,button);
-            HudButton(SettingsRow(3),"Reset game","",style,danger);
-            HudButton(SettingsRow(4),"Done","",style,button);
+            Toggle(1,soundOn?"Sound on":"Sound off",soundOn?41:53,soundOn);
+            Toggle(2,showMinimap?"Map on":"Map off",showMinimap?42:54,showMinimap);
+            Row(3,"Reset game",43,RosePaper);
+            Row(4,"Done",33,MintPaper);
         }
     }
 }

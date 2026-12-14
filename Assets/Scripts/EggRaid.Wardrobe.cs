@@ -42,6 +42,13 @@ public sealed partial class EggRaid
     {
         var r=FerryRect;
         r.y+=r.height+6;
+        if(expeditionLevel==8)
+        {
+            // Keep the three performance pads between the stick and the shop.
+            float width=Mathf.Min(r.width,(BaseRect.x-r.center.x-10)*2/3);
+            r.x=r.center.x-width*.5f;
+            r.width=width;
+        }
         r.x+=(index-1)*(r.width+4);
         return r;
     }
@@ -88,23 +95,14 @@ public sealed partial class EggRaid
         GUI.DrawTextureWithTexCoords(rect,discoveryPictures,new Rect(index/9f,0,1f/9,1));
     }
 
-    void DrawLocalActions(GUIStyle style)
+    void DrawLocalActions()
     {
-        var color=new Color(.34f,.21f,.43f);
         if(Discovery!=null && Discovery.CanPlay(Stage,holdingParcel,runner.position))
-        {
             for(int i=0;i<3;i++)
                 if(Stage==3 || i==Stage)
-                {
-                    Rect button=LocalButton(Stage==3 ? i : 1);
-                    HudButton(button,InstrumentNames[i],"Play",style,color);
-                    Rect gui=GuiRect(button);
-                    if(discoveryPictures) DiscoveryPicture(new Rect(gui.x+2,gui.y+gui.height*.21f,gui.height*.58f,gui.height*.58f),6+i);
-                }
-        }
-        if(NearRack && expeditionLevel==6) DrawRiverDockAction(WardrobeButton,JournalPicture.Hat,"Try on",style);
-        else if(NearRack) HudButton(WardrobeButton,OnTrail ? OutfitNames[expeditionLevel-5] : "Wardrobe",
-            OnTrail ? "Try on" : OutfitNames[equippedOutfit],style,color);
+                    HudTile(LocalButton(Stage==3?i:1),0,InstrumentNames[i],BookTabs[i],instrument:i);
+        if(NearRack)
+            HudTile(WardrobeButton,0,OnTrail?"Try on":"Outfits",Lilac,JournalPicture.Hat);
     }
 
     Rect WardrobeButton

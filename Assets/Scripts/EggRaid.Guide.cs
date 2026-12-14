@@ -146,38 +146,67 @@ public sealed partial class EggRaid
 
     static readonly float[] TidalChannels={2.5f,37.5f};
 
+    GUIStyle guideLabel;
+    readonly GUIContent guideCaption=new GUIContent();
+
+    void DrawObjectiveCard(Rect safe,float h,GUIStyle style,Vector3 target,GuideIcon icon,string line)
+    {
+        guideLabel??=new GUIStyle(style){alignment=TextAnchor.MiddleLeft,wordWrap=false,richText=false};
+        guideLabel.normal.textColor=BerryInk;
+        guideLabel.fontSize=Mathf.RoundToInt(h*.36f);
+        guideCaption.text=line;
+        float textWidth=guideLabel.CalcSize(guideCaption).x;
+        float width=Mathf.Min(safe.width*.68f-10,2.46f*h+Mathf.Max(2.5f*h,textWidth+4));
+        var card=new Rect(safe.x+10,Screen.height-safe.yMax+5,width,h*1.3f);
+        Puff(card,Milk,h*.48f);
+        var arrow=Square(new Vector2(card.x+h*.62f,card.center.y),h*.77f);
+        var goal=Square(new Vector2(card.x+h*1.67f,card.center.y),h*.97f);
+        JournalBox(InsetJournal(arrow,-h*.1f),SkyPaper,h*.5f);
+        JournalBox(InsetJournal(goal,-h*.015f),icon==GuideIcon.Home?MintPaper:Honey,h*.5f);
+        var direction=GuideBearingTarget(target)-runner.position;
+        if(direction.sqrMagnitude>.42f)
+        {
+            var saved=GUI.matrix;
+            GUIUtility.RotateAroundPivot(Mathf.Atan2(direction.x,direction.z)*Mathf.Rad2Deg-yaw,arrow.center);
+            Picture(arrow,GuideIcon.Arrow);
+            GUI.matrix=saved;
+        }
+        else Sticker(arrow,33);
+        if(Discovery!=null && Stage<3 && !holdingParcel && discoveryPictures)
+            DiscoveryPicture(goal,(expeditionLevel-6)*3+Discovery.CargoIndex(Stage));
+        else Picture(goal,icon);
+
+        var label=new Rect(card.x+2.26f*h,card.y+h*.09f,width-2.46f*h,h*.52f);
+        if(textWidth>label.width)
+            guideLabel.fontSize=Mathf.Max(1,Mathf.FloorToInt(guideLabel.fontSize*label.width/textWidth));
+        GUI.Label(label,guideCaption,guideLabel);
+
+        // The sockets keep their original order even if the child picks a different nest first.
+        int slots=OnTrail ? 3 : 4;
+        for(int i=0;i<slots;i++)
+        {
+            bool done=OnTrail ? i<Stage : tierCounts[(atSea?4:0)+i]>0;
+            var center=new Vector2(label.x+h*(.27f+i*.62f),card.y+h*.89f);
+            var socket=Square(center,h*.54f);
+            JournalBox(socket,done?JournalTeal:Lilac,h*.27f);
+            JournalBox(Square(center,h*.44f),done?MintPaper:Milk,h*.22f);
+            if(!done) continue;
+            if(!OnTrail) Sticker(socket,(atSea?4:0)+i);
+            else if(Discovery!=null && discoveryPictures) DiscoveryPicture(socket,(expeditionLevel-6)*3+i);
+            else Picture(socket,expeditionLevel==3 && i<2 ? (i==0?GuideIcon.Feather:GuideIcon.Shell) : GuideIcon.Egg);
+        }
+    }
+
     void DrawGuide(Rect safe,float h,GUIStyle style)
     {
         if(!guideAtlas || !runner) return;
         if(expeditionLevel==6) { DrawRiverCard(safe,h,style); return; }
         GetGuide(out Vector3 target,out GuideIcon icon,out string caption);
         float size=h*.94f;
-        float top=Screen.height-safe.yMax+6;
-        float guideLeft=safe.x+10;
-        var direction=GuideBearingTarget(target)-runner.position;
-        if(direction.sqrMagnitude>.42f)
-        {
-            var arrow=new Rect(guideLeft,top+size*.13f,size*.74f,size*.74f);
-            var saved=GUI.matrix;
-            GUIUtility.RotateAroundPivot(Mathf.Atan2(direction.x,direction.z)*Mathf.Rad2Deg-yaw,arrow.center);
-            Picture(arrow,GuideIcon.Arrow);
-            GUI.matrix=saved;
-        }
-        float left=guideLeft+size*.82f;
-        var textStyle=new GUIStyle(style){alignment=TextAnchor.MiddleLeft,fontSize=Mathf.RoundToInt(h*.34f)};
         bool notice=(atSea || OnTrail) && Time.time<messageUntil;
         string line=notice ? deliveryMessage : !OnTrail && !atSea && phase==Phase.Exploring && Time.time<noticeUntil
             ? caught ? "Try again" : "Egg hatched!" : caption;
-        HudText(new Rect(left,top,Mathf.Max(1,safe.width*.72f-size*2),size*.67f),line,textStyle,Color.white);
-        int slots=OnTrail ? 3 : 4;
-        float segment=size*.26f;
-        for(int i=0;i<slots;i++)
-        {
-            bool done=OnTrail ? i<Stage : tierCounts[(atSea?4:0)+i]>0;
-            var mark=new Rect(left+i*(segment+4),top+size*.71f,segment,done?6:3);
-            GUI.DrawTexture(mark,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,
-                done ? new Color(1,.78f,.32f) : Color.white,0,1);
-        }
+        DrawObjectiveCard(safe,h,style,target,icon,line);
         if(atSea && CollectionComplete && carried<0)
             for(int i=0;i<finds.Length;i++)
                 if(finds[i].gameObject.activeSelf && (runner.position-Treasures.Sites[i]).sqrMagnitude<28*28)
