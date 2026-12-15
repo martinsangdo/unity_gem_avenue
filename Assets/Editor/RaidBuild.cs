@@ -18,7 +18,6 @@ public static class RaidBuild
             EditorSceneManager.SaveScene(scene,ScenePath);
         }
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath,true) };
-        PlayerSettings.productName="Sunegg Sprint";
         PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
         AssetDatabase.SaveAssets();
     }
@@ -29,7 +28,7 @@ public static class RaidBuild
         Prepare();
         Directory.CreateDirectory("Builds");
         EditorUserBuildSettings.buildAppBundle=false;
-        var report=BuildPipeline.BuildPlayer(new[]{ScenePath},"Builds/SuneggSprint.apk",BuildTarget.Android,BuildOptions.Development);
+        var report=BuildPipeline.BuildPlayer(new[]{ScenePath},Path.Combine("Builds", PlayerSettings.productName + ".apk"),BuildTarget.Android,BuildOptions.Development);
         if(report.summary.result!=BuildResult.Succeeded) throw new Exception("Android build "+report.summary.result);
     }
 }

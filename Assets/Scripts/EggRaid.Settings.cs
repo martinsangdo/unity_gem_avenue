@@ -27,6 +27,8 @@ public sealed partial class EggRaid
     {
         if(open==settingsOpen) return;
         settingsOpen=open;
+        adDiagnostics=bonusOpen=false;
+        infoTaps=0;
         confirmingReset=false;
         PauseForMenu(open);
     }
@@ -60,6 +62,9 @@ public sealed partial class EggRaid
 
     ShopAction SettingsActionAt(Vector2 point)
     {
+        if(bonusOpen) return BonusActionAt(point);
+        if(adDiagnostics) return SettingsRow(4).Contains(point) ? ShopAction.AdInfo : ShopAction.None;
+        if(!confirmingReset && SettingsRow(0).Contains(point)) return ShopAction.AdInfo;
         if(confirmingReset)
         {
             if(SettingsRow(3).Contains(point)) return ShopAction.CancelReset;
@@ -79,6 +84,10 @@ public sealed partial class EggRaid
     {
         switch(action)
         {
+            case ShopAction.AdInfo:
+                if(adDiagnostics) adDiagnostics=false;
+                else TapAdInfo();
+                break;
             case ShopAction.Settings:
                 SetSettingsOpen(!settingsOpen);
                 break;
@@ -117,6 +126,7 @@ public sealed partial class EggRaid
         if(satchelOpen) { satchelOpen=false; return true; }
         if(routeMenu) { routeMenu=false; return true; }
         if(OfferCliffs && !settingsOpen && !editingDisplay) { cliffInvitation=false; return true; }
+        if(adDiagnostics) { adDiagnostics=false; return true; }
         if(confirmingReset) { confirmingReset=false; return true; }
         if(settingsOpen) { SetSettingsOpen(false); return true; }
         if(editingDisplay) { editingDisplay=false; return true; }
@@ -132,6 +142,8 @@ public sealed partial class EggRaid
     void DrawSettings(GUIStyle style)
     {
         JournalBox(new Rect(0,0,Screen.width,Screen.height),new Color(.09f,.06f,.22f,.68f),0);
+        if(bonusOpen) { DrawBonus(); return; }
+        if(adDiagnostics) { DrawAdDiagnostics(); return; }
         var title=GuiRect(SettingsRow(0));
         float h=title.height;
         MenuPanel(GuiRect(ManagerRect),confirmingReset?RosePaper:SkyPaper);

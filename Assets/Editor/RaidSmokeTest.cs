@@ -120,6 +120,7 @@ public static class RaidSmokeTest
             Tick(.02f);
             Expect("Exploring");
             if(runner.position!=home) throw new Exception("Caught runner did not respawn");
+            if((int)typeof(EggRaid).GetField("coins",flags).GetValue(raid)!=0) throw new Exception("Capture awarded coins");
             runner.position=nest;
             Tick(.02f);
             runner.position=home;
@@ -133,7 +134,8 @@ public static class RaidSmokeTest
             int Balance() => (int)typeof(EggRaid).GetField("coins",flags).GetValue(raid);
             float Speed() => (float)typeof(EggRaid).GetProperty("RunSpeed",flags).GetValue(raid);
             float initialSpeed = Speed();
-            if (Balance()!=0) throw new Exception("Hatching awarded coins");
+            const int reward=5;
+            if(Balance()!=reward) throw new Exception("No coins at hatch");
             balance.SetValue(raid,9);
             buy.Invoke(raid,null);
             if (Balance()!=9 || Speed()!=initialSpeed) throw new Exception("Unaffordable purchase");
@@ -185,7 +187,7 @@ public static class RaidSmokeTest
                 Tick(.02f);
                 Expect("Exploring");
             }
-            if (Balance()!=0) throw new Exception("Pets awarded coins during play");
+            if(Balance()!=3*reward) throw new Exception("Unexpected balance after three more hatches");
             var load=typeof(EggRaid).GetMethod("LoadProgress",flags);
             var store=PlayerPrefs.GetString(key);
             // Simulate ten elapsed seconds and a fresh game instance using the real save payload.
@@ -224,7 +226,13 @@ public static class RaidSmokeTest
                Array.FindAll(visuals, pet=>pet!=null).Length!=12 || Array.FindAll(tiers,t=>t==1).Length!=4) throw new Exception("Expanded pet display did not restore");
             var purchase=typeof(EggRaid).GetMethod("Purchase",flags);
             var actionType=purchase.GetParameters()[0].ParameterType;
-            void Choose(EggRaid game,string choice)=>purchase.Invoke(game,new[]{Enum.Parse(actionType,choice)});
+            void Choose(EggRaid game,string choice)
+            {
+                purchase.Invoke(game,new[]{Enum.Parse(actionType,choice)});
+                if(!(bool)typeof(EggRaid).GetField("adShowing",flags).GetValue(game)) return;
+                if(choice!="Route5" && choice!="Route7") throw new Exception("Unexpected ad at "+choice);
+                typeof(EggRaid).GetMethod("FinishAd",flags).Invoke(game,new object[]{false});
+            }
             Choose(legacy,"MinusSun");
             load.Invoke(restored,null);
             if((int)typeof(EggRaid).GetProperty("Shown",flags).GetValue(restored)!=11) throw new Exception("Custom display did not persist");
@@ -332,7 +340,7 @@ public static class RaidSmokeTest
                     ExpectGuide("Home",home);
                     if(delivery==0 && i==0) CheckCarry(finds[i],()=>hunt.Invoke(raid,null));
                     runner.position=home; hunt.Invoke(raid,null);
-                    if(owned[i+4]!=1 || Balance()-before!=(delivery==0?0:payouts[i]))
+                    if(owned[i+4]!=1 || Balance()-before!=(delivery==0?reward:payouts[i]))
                         throw new Exception("Incorrect treasure reward for site "+i);
                     if(i==0 && delivery==0)
                     {
@@ -632,6 +640,7 @@ public static class RaidSmokeTest
                 }
                 for(int stage=0;stage<3;stage++)
                 {
+                    int expectedBalance=Balance()+reward;
                     string pickupIcon=level==3 && stage==0 ? "Feather" : level==3 && stage==1 ? "Shell" : "Egg";
                     ExpectGuide(pickupIcon,Site("Pickup",stage));
                     if(level==3)
@@ -716,6 +725,8 @@ public static class RaidSmokeTest
                     }
                     if(ActivePursuer()) throw new Exception("Chase continued after delivery "+level+"/"+stage);
                     load.Invoke(restored,null);
+                    if(Balance()!=expectedBalance || (int)balance.GetValue(restored)!=expectedBalance)
+                        throw new Exception("Delivery wallet mismatch "+level+"/"+stage);
                     if((int)region.GetValue(restored)!=level || ((int[])bank.GetValue(restored))[level-3]!=stage+1)
                         throw new Exception("Delivery checkpoint failed to restore "+level+"/"+stage);
                 }
@@ -742,6 +753,7 @@ public static class RaidSmokeTest
                 var owns=typeof(EggRaid).GetMethod("OwnsOutfit",flags);
                 for(int stage=0;stage<3;stage++)
                 {
+                    int expectedBalance=Balance()+reward;
                     if(level==6 && stage==1)
                     {
                         runner.position=new Vector3(8,0,10.9f);
@@ -754,6 +766,8 @@ public static class RaidSmokeTest
                     runner.position=Vector3.zero;
                     stepTrail.Invoke(raid,new object[]{.04f});
                     load.Invoke(restored,null);
+                    if(Balance()!=expectedBalance || (int)balance.GetValue(restored)!=expectedBalance)
+                        throw new Exception("Delivery wallet mismatch "+level+"/"+stage);
                     if(((int[])bank.GetValue(restored))[level-3]!=stage+1 ||
                         (bool)owns.Invoke(restored,new object[]{level-5})!=(stage==2))
                         throw new Exception("Saved delivery or outfit incorrect "+level+"/"+stage);

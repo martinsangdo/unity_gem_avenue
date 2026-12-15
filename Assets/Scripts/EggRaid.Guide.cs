@@ -156,6 +156,7 @@ public sealed partial class EggRaid
         guideCaption.text=line;
         float textWidth=guideLabel.CalcSize(guideCaption).x;
         float width=Mathf.Min(safe.width*.68f-10,2.46f*h+Mathf.Max(2.5f*h,textWidth+4));
+        if(rewardedAds) width=Mathf.Min(width,AdRect.xMin-safe.xMin-18);
         var card=new Rect(safe.x+10,Screen.height-safe.yMax+5,width,h*1.3f);
         Puff(card,Milk,h*.48f,true,false);
         var arrow=Square(new Vector2(card.x+h*.62f,card.center.y),h*.77f);

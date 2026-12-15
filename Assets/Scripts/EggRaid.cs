@@ -54,6 +54,7 @@ public sealed partial class EggRaid : MonoBehaviour
     sealed class SaveData
     {
         public bool tidal, visitedIslands;
+        public int pendingAdDestination;
         public float zoom;
         public int zoomVersion;
         public int pets, balance, level, baseLevel;
@@ -73,7 +74,7 @@ public sealed partial class EggRaid : MonoBehaviour
     int baseLevel;
     int DisplayCapacity => 8 + 4 * baseLevel;
     int BaseCost => 25 * (1 << baseLevel);
-    enum ShopAction { None, Speed, Base, Pets, Rarest, Auto, MinusSun, PlusSun, MinusJade, PlusJade, MinusAmethyst, PlusAmethyst, MinusCoral, PlusCoral, Page, Ferry, Route1, Route2, Route3, Route4, Route5, Route6, Route7, Route8, Stay, ContinueCliffs, Outfit, Drum, Flute, Chime, Satchel, Friends, Settings, Sound, Minimap, Reset, CancelReset, ConfirmReset }
+    enum ShopAction { None, Speed, Base, Pets, Rarest, Auto, MinusSun, PlusSun, MinusJade, PlusJade, MinusAmethyst, PlusAmethyst, MinusCoral, PlusCoral, Page, Ferry, Route1, Route2, Route3, Route4, Route5, Route6, Route7, Route8, Stay, ContinueCliffs, Outfit, Drum, Flute, Chime, Satchel, Friends, Bonus, AdGift, AdDelivery, Settings, AdInfo, Sound, Minimap, Reset, CancelReset, ConfirmReset }
     bool editingDisplay, customDisplay;
     readonly int[] selected=new int[8];
     Transform deck;
@@ -125,6 +126,7 @@ public sealed partial class EggRaid : MonoBehaviour
             if(satchelOpen) return SatchelActionAt(point);
             if(SatchelButton.Contains(point)) return ShopAction.Satchel;
         }
+        if(rewardedAds && AdRect.Contains(point)) return ShopAction.Bonus;
         if(FriendsButton.Contains(point)) return ShopAction.Friends;
         var local=LocalAction(point);
         if(local!=ShopAction.None) return local;
@@ -147,6 +149,17 @@ public sealed partial class EggRaid : MonoBehaviour
         if(action!=ShopAction.Sound && action!=ShopAction.Base && action!=ShopAction.Speed &&
             (action<ShopAction.Drum || action>ShopAction.Chime) &&
             (action<ShopAction.Route1 || action>ShopAction.Route8)) PlayCue(Cue.Tap);
+        if(action==ShopAction.Bonus)
+        {
+            SetSettingsOpen(true);
+            bonusOpen=true;
+            return;
+        }
+        if(action==ShopAction.AdGift || action==ShopAction.AdDelivery)
+        {
+            if(bonusOpen) BeginAd(action==ShopAction.AdGift ? GiftAd : DeliveryAd);
+            return;
+        }
         if(action==ShopAction.Friends) { SetFriends(true); return; }
         if(action==ShopAction.Satchel)
         {
@@ -253,9 +266,19 @@ public sealed partial class EggRaid : MonoBehaviour
         }
     }
 
+    const int DeliveryReward=5;
+
+    void BankDelivery(bool newlyCompleted,int payout=DeliveryReward)
+    {
+        coins=(int)System.Math.Min(int.MaxValue,(long)coins+payout);
+        RecordDelivery(newlyCompleted);
+        SaveProgress();
+    }
+
     void SaveProgress()
     {
         var save = new SaveData { expeditionLevel=expeditionLevel, beaverParts=beaverParts, calderaWalls=calderaWalls, outfit=equippedOutfit, deliveries=deliveries, zoomVersion=ZoomVersion, zoom=cameraDistance, tidal=atSea, visitedIslands=visitedIslands,pets=hatched, balance=coins, level=speedLevel, baseLevel=baseLevel,
+            pendingAdDestination=pendingAdDestination,
             favoriteCode=favorite<0?-1:favorite+1, friendship=friendship, petNames=petNames, albumMask=albumMask, villagePlots=villagePlots,
             counts=tierCounts, slots=recentSlots, selected=customDisplay ? selected : null,
             respawns=System.Array.ConvertAll(nests,n=>n.readyAt) };
@@ -265,6 +288,7 @@ public sealed partial class EggRaid : MonoBehaviour
 
     void LoadProgress()
     {
+        pendingAdDestination=0;
         cameraDistance=DefaultDistance;
         if (PlayerPrefs.HasKey(saveKey))
         {
@@ -288,6 +312,9 @@ public sealed partial class EggRaid : MonoBehaviour
                 visitedIslands=saved.visitedIslands || atSea || System.Array.Exists(tierCounts[4..],count=>count>0);
                 RestoreTrails(saved);
                 BeginFirstCrossing();
+                // Old saves do not queue ads for already unlocked levels.
+                if(saved.pendingAdDestination==MilestoneDestination && MilestoneDestination==LastOpenLevel)
+                    pendingAdDestination=saved.pendingAdDestination;
                 baseLevel=Mathf.Clamp(saved.baseLevel,0,MaxBaseLevel);
                 RestoreRecentPets(saved.slots);
                 if (saved.respawns!=null)
@@ -328,7 +355,7 @@ public sealed partial class EggRaid : MonoBehaviour
     {
         if (!ready || suspended == paused) return;
         suspended = paused;
-        SuspendAudio(paused);
+        SuspendAudio(paused || adShowing);
         if (paused) SaveProgress();
     }
 
@@ -431,6 +458,7 @@ public sealed partial class EggRaid : MonoBehaviour
         InitializeGuide();
         InitializeSettings();
         LoadProgress();
+        StartAds();
         ApplyRegion();
         if(OnTrail) { runner.position=TrailCheckpoint; cameraFocus=CameraTarget(); PositionCamera(); }
     }
@@ -473,6 +501,8 @@ public sealed partial class EggRaid : MonoBehaviour
 
     void OnDestroy()
     {
+        ads.Dispose();
+        if(adShowing) Time.timeScale=adPreviousScale;
         GameplayQuality(false);
         if(friendsOpen)
         {
@@ -582,13 +612,23 @@ public sealed partial class EggRaid : MonoBehaviour
 
     void Update()
     {
+        if(ready && !suspended) ads.Tick();
+        if(adShowing)
+        {
+#if UNITY_EDITOR
+            if(Input.GetKeyDown(KeyCode.Escape)) FinishAd(false);
+#endif
+            return;
+        }
         if (Input.GetKeyDown(KeyCode.Escape) && HandleBack()) return;
         if (!ready || suspended || splashIcon && Time.realtimeSinceStartupAsDouble < splashEndsAt) return;
         TickMusic(Time.unscaledDeltaTime);
+        RefreshAdDay();
         if(friendsOpen) return;
         bool wasInSettings=settingsOpen || routeMenu || satchelOpen;
         Vector2 axis=ReadMovement();
-        if(friendsOpen || wasInSettings || settingsOpen || routeMenu || satchelOpen) return;
+        if(adShowing || friendsOpen || wasInSettings || settingsOpen || routeMenu || satchelOpen) return;
+        if(!editingDisplay) adMinutes+=Time.deltaTime/60f;
         if(OnTrail && editingDisplay) return;
         if(editingDisplay) axis=Vector2.zero;
         Vector3 direction=Quaternion.Euler(0,yaw,0) * new Vector3(axis.x,0,axis.y);
@@ -660,7 +700,7 @@ public sealed partial class EggRaid : MonoBehaviour
 
     void LateUpdate()
     {
-        if(friendsOpen) return;
+        if(adShowing || friendsOpen) return;
         TickCompanion();
         TickVillage();
         UpdateChargeGuide();
@@ -750,6 +790,7 @@ public sealed partial class EggRaid : MonoBehaviour
             if(phase==Phase.Exploring && available && Vector3.Distance(runner.position,site.position)<=2f)
             {
                 activeTier=i;
+                StartCargoTrip();
                 phase=Phase.Carrying;
                 caught=false;
                 guardDelay=site.reaction;
@@ -822,7 +863,7 @@ public sealed partial class EggRaid : MonoBehaviour
                 phase=Phase.Exploring;
                 noticeUntil=Time.time+2;
                 if(BeginFirstCrossing()) ApplyRegion();
-                SaveProgress();
+                BankDelivery(false);
             }
         }
     }
@@ -973,11 +1014,18 @@ public sealed partial class EggRaid : MonoBehaviour
                 if (double.IsPositiveInfinity(splashEndsAt))
                     splashEndsAt = Time.realtimeSinceStartupAsDouble + 1.0;
                 GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture,
-                    ScaleMode.StretchToFill, false, 0, Color.black, 0, 0);
+                    ScaleMode.StretchToFill, false, 0, Color.white, 0, 0);
                 float size = Mathf.Min(splashIcon.width, Mathf.Min(Screen.width, Screen.height));
                 GUI.DrawTexture(new Rect((Screen.width - size) * .5f, (Screen.height - size) * .5f,
                     size, size), splashIcon, ScaleMode.ScaleToFit);
             }
+            return;
+        }
+        if(adShowing)
+        {
+#if UNITY_EDITOR
+            DrawTestAd();
+#endif
             return;
         }
         // Only the book uses IMGUI controls and needs layout, keyboard and pointer events.
@@ -1013,6 +1061,7 @@ public sealed partial class EggRaid : MonoBehaviour
         {
             if(satchelOpen) { DrawOpenSatchel(style); return; }
             DrawRiverSatchel();
+            DrawWallet(safe,GuiRect(SatchelButton).yMax+8,h);
         }
         else
         {
@@ -1028,6 +1077,7 @@ public sealed partial class EggRaid : MonoBehaviour
             HudTile(CliffChoice(true),0,"Sail on",MintPaper,JournalPicture.Ferry);
         }
         else if(CanSail) HudTile(FerryRect,0,"Travel",MintPaper,JournalPicture.Ferry);
+        DrawAdOffer();
         DrawLocalActions();
         DrawMovementPad();
         DrawFriendsButton(style);

@@ -115,6 +115,7 @@ public sealed partial class EggRaid
         SessionState.EraseString(PreviousStart);
         SessionState.EraseInt(PreviewLevel);
         PlayerPrefs.DeleteKey(key);
+        PlayerPrefs.DeleteKey(key+".Ads");
         PlayerPrefs.DeleteKey(key+".Sound");
         PlayerPrefs.DeleteKey(key+".Minimap");
         PlayerPrefs.Save();

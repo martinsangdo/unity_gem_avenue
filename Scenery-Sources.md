@@ -1,4 +1,4 @@
-# Sunegg Sprint scenery
+# Hatchigo scenery
 
 The eight meshes under `Assets/Resources/Places` contain selected geometry adapted from the following [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) releases. The game uses baked vertex colors, a single shared scenery material, and static meshes without imported scripts or colliders.
 

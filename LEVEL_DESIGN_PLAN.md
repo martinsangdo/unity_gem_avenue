@@ -1,4 +1,4 @@
-# Sunegg Sprint • Level design handoff
+# Hatchigo • Level design handoff
 
 December 9, 2026 · Design proposals for Levels 1–8
 

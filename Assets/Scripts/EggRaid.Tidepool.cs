@@ -154,6 +154,7 @@ public sealed partial class EggRaid
             if(!available) continue;
             if(carried<0 && Vector3.Distance(runner.position,Treasures.Sites[i])<1.7f)
             {
+                StartCargoTrip();
                 carried=i;
                 PlayCue(Cue.Pickup);
             }
@@ -185,7 +186,9 @@ public sealed partial class EggRaid
         }
         if(carried<0 || Vector3.Distance(runner.position,home)>=1.7f) return;
         int tier=4+carried;
-        if(tierCounts[tier]==0 && hatched<int.MaxValue)
+        bool discovered=tierCounts[tier]==0 && hatched<int.MaxValue;
+        int payout=discovered ? DeliveryReward : Treasures.Payout[carried];
+        if(discovered)
         {
             tierCounts[tier]=1;
             recentSlots[hatched%recentSlots.Length]=tier;
@@ -196,8 +199,6 @@ public sealed partial class EggRaid
         }
         else
         {
-            int payout=Treasures.Payout[carried];
-            coins=(int)System.Math.Min(int.MaxValue,(long)coins+payout);
             deliveryMessage=Treasures.Names[carried]+" delivered • +"+payout+" coins";
         }
         finds[carried].position=Treasures.Sites[carried]+Vector3.up;
@@ -206,7 +207,7 @@ public sealed partial class EggRaid
         carried=-1;
         islands.ResetEncounter();
         messageUntil=Time.time+4;
-        SaveProgress();
+        BankDelivery(discovered && CollectionComplete,payout);
     }
 
     // A north-up chart shows the reliable southern crossings even when the tide turns.

@@ -59,6 +59,11 @@ public static class DiscoveryRoutes
         for(int level=6;level<=(bellFirst?6:8);level++)
         {
             if(level>6) Call("SailTo",level);
+            if((bool)Field("adShowing"))
+            {
+                Require(level==7,"Unexpected ad before level "+level);
+                Call("FinishAd",false);
+            }
             Require((int)Field("expeditionLevel")==level,"Failed to enter level "+level);
             object map=Field("trail");
             Type type=map.GetType();

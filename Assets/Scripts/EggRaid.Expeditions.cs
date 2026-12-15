@@ -51,6 +51,18 @@ public sealed partial class EggRaid
         if(!CanSail || level<1 || level>LastOpenLevel || level==CurrentLevel) return;
         routeMenu=false;
         cliffInvitation=false;
+        adDeliveryOffer=false;
+        // Consume the milestone on the first confirmed trip, even when offline
+        // or on cooldown. Closing the ad resumes SailTo without re-entering it.
+        bool milestone=level==pendingAdDestination && level==MilestoneDestination;
+        pendingAdDestination=0;
+        if(milestone)
+        {
+            SaveProgress();
+            adDeparture=level;
+            if(BeginAd(FullAd)) return;
+            adDeparture=0;
+        }
         atSea=level==2;
         expeditionLevel=level>=3 ? level : 0;
         messageUntil=0;
@@ -232,6 +244,7 @@ public sealed partial class EggRaid
             if(expeditionLevel==6) Discovery.PlaceRiverFind(parcel,stage);
             if(Vector3.Distance(runner.position,trail.Pickup(stage))>1.35f) return;
             if(expeditionLevel==6) parcel.localScale=Vector3.one;
+            StartCargoTrip();
             holdingParcel=true;
             if(expeditionLevel==4 && stage==0)
             {
@@ -257,7 +270,7 @@ public sealed partial class EggRaid
         PlaceParcel();
         deliveryMessage=Stage==3 ? RegionNames[expeditionLevel-1]+" complete!" : "Delivery saved • "+Stage+"/3";
         messageUntil=Time.time+3;
-        SaveProgress();
+        BankDelivery(Stage==3);
         PlayCue(Cue.Success);
     }
 

@@ -139,10 +139,10 @@ public sealed partial class EggRaid
         var badge=new Rect(r.xMax+4,r.y,h*3.6f,h);
         if(expeditionLevel==6)
         {
-            badge.x=r.xMin-badge.width-4;
+            badge.x=(rewardedAds ? AdRect.xMin : r.xMin)-badge.width-4;
             Rect safe=Screen.safeArea;
             if(badge.x<safe.xMin+16+5.55f*Mathf.Min(ShopRect.height,safe.width/12f))
-                badge.position=new Vector2(GuiRect(SatchelButton).xMax-badge.width,r.yMax+8);
+                badge.position=new Vector2(safe.xMax-11-WalletWidth(ShopRect.height)-8-badge.width,r.yMax+8);
         }
         Puff(badge,Milk,h*.4f,interactive:false);
         Sticker(new Rect(badge.x+3,badge.y,h,h),noticePicture);

@@ -3,13 +3,14 @@ using UnityEngine;
 public sealed partial class EggRaid
 {
     // All action targets use the same screen coordinates as ShopAt.
-    void HudTile(Rect target,int icon,string label,Color paper,JournalPicture? journal=null,int instrument=-1)
+    void HudTile(Rect target,int icon,string label,Color paper,JournalPicture? journal=null,int instrument=-1,bool gift=false)
     {
         var r=GuiRect(target);
         float h=r.height;
         Puff(r,paper,h*.41f);
         var art=new Rect(r.x+h*.11f,r.y+h*.11f,h*.78f,h*.78f);
-        if(journal==JournalPicture.Ferry) Picture(art,GuideIcon.Ferry);
+        if(gift) DrawBonusGift(art);
+        else if(journal==JournalPicture.Ferry) Picture(art,GuideIcon.Ferry);
         else if(journal.HasValue) JournalArt(art,journal.Value);
         else if(instrument>=0) DiscoveryPicture(art,6+instrument);
         else Sticker(art,icon);
@@ -50,10 +51,17 @@ public sealed partial class EggRaid
         Sticker(status,full?33:readyToBuy?49:47);
     }
 
+    float WalletWidth(float h)
+    {
+        int digits=1;
+        for(int value=coins;value>=10;value/=10) digits++;
+        return Mathf.Max(2.12f,1.16f+.235f*digits)*h;
+    }
+
     void DrawWallet(Rect safe,float top,float h)
     {
         string amount=coins.ToString();
-        float width=Mathf.Max(2.12f,1.16f+.235f*amount.Length)*h;
+        float width=WalletWidth(h);
         var r=new Rect(safe.xMax-width-11,top,width,h*.87f);
         JournalBox(r,BerryInk,r.height*.5f);
         Sticker(new Rect(r.x+.09f*h,r.y+.08f*h,.71f*h,.71f*h),46);
