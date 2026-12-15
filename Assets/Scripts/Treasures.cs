@@ -71,13 +71,19 @@ internal static class Treasures
             // The spiral ridge follows the side of a tapered whelk shell.
             m.Oval(V(0,.43f,-.49f),V(.27f,.22f,.32f),Ink("AE7B55"),12,10);
             m.Oval(V(0,.37f,-.70f),V(.15f,.14f,.18f),Ink("CB9B73"),15,8);
-            for(int i=0;i<17;i++)
-            {
-                float a=i*.48f,r=.20f-i*.009f;
-                m.Oval(V(.34f,.54f+r*Mathf.Sin(a),-.16f+r*Mathf.Cos(a)),V(.035f,.045f,.046f),brown);
-            }
+            // Follow both cheeks of the shell with one continuous rib per side.
+            // Each coil replaces the much denser row of overlapping beads.
             for(int side=-1;side<=1;side+=2)
             {
+                m.Sculpt(7,31,(row,a)=>{
+                    float t=row/30f,angle=t*9.4f,r=.266f-.239f*t;
+                    float y=r*Mathf.Sin(angle),z=r*Mathf.Cos(angle);
+                    float x=.39f*Mathf.Sqrt(1-y*y/(.38f*.38f)-z*z/(.44f*.44f));
+                    float w=row==0 || row==30?0:.041f-.026f*t;
+                    var radial=V(0,Mathf.Sin(angle),Mathf.Cos(angle));
+                    var ridge=V(side*x,.53f+y,-.16f+z)+w*(radial*Mathf.Cos(a)-Vector3.right*Mathf.Sin(a));
+                    return (ridge,Color.Lerp(cream,brown,.25f+.65f*t));
+                });
                 for(int leg=0;!articulated && leg<3;leg++)
                 {
                     Vector3 knee=V(side*.43f,.24f,.14f-leg*.13f);
@@ -108,11 +114,20 @@ internal static class Treasures
             m.Profile(Ink("227876"),20,(.182f,.271f,.36f,0),(.255f,.44f,.58f,0),
                 (.35f,.452f,.593f,0),(.471f,.376f,.49f,0),(.555f,.25f,.39f,0),(.599f,.132f,.194f,0));
             m.Oval(V(0,.305f,0),V(.481f,.078f,.624f),Ink("F3BE69"),0,20);
-            for(int i=-1;i<=1;i++)
+            // Staggered hexagonal scutes follow the dome, with darker seams around each plate.
+            var moss=Ink("A6D56B");
+            var jade=Ink("6DC593");
+            for(int column=-1;column<=1;column++)
+            for(int i=0;i<(column==0?3:2);i++)
             {
-                m.Oval(V(0,.58f-.04f*Mathf.Abs(i),i*.26f),V(.17f,.043f,.15f),Ink("A6D56B"),0,12);
-                for(int side=-1;side<=1;side+=2)
-                    m.Oval(V(side*.26f,.49f,i*.24f),V(.12f,.045f,.14f),Ink("6DC593"),-side*22,12);
+                float cx=column*.246f,cz=column==0?(i-1)*.292f:(i-.5f)*.318f;
+                m.Sculpt(6,5,(row,a)=>{
+                    float r=row switch {1=>.98f,2=>1,3=>.73f,_=>0};
+                    float x=cx+.157f*r*Mathf.Cos(a),z=cz+.158f*r*Mathf.Sin(a);
+                    float h=.626f-.93f*x*x-.52f*z*z;
+                    h+=row switch {0=>-.16f,1=>-.077f,2=>-.012f,3=>.005f,_=>.012f};
+                    return (V(x,h,z),Color.Lerp(green,column==0?moss:jade,row*.25f));
+                });
             }
             m.Oval(V(0,.24f,.07f),V(.37f,.13f,.51f),Ink("C6B988"));
             m.Oval(V(0,.30f,-.53f),V(.065f,.072f,.16f),Ink("6E8D57"));
@@ -137,8 +152,15 @@ internal static class Treasures
         else if(id==2)
         {
             pivot=V(0,.492f,.35f);
-            m.Oval(V(0,.40f,0),V(.25f,.28f,.53f),brown);
-            m.Oval(V(0,.38f,.27f),V(.219f,.19f,.30f),Ink("E8B683"));
+            // A tapered swimming body with a warm bib that climbs toward the muzzle.
+            var bib=Ink("F3C895");
+            m.Sculpt(16,13,(row,a)=>{
+                float t=row/12f,round=Mathf.Sqrt(4*t*(1-t));
+                float up=Mathf.Sin(a);
+                var p=V(.261f*round*Mathf.Cos(a),.40f+.10f*t*t+.26f*round*up,.51f-1.06f*t);
+                float chest=Mathf.SmoothStep(0,1,(.4f-t-.22f*up)*6);
+                return (p,Color.Lerp(brown,bib,chest));
+            });
             if(!articulated)
             {
                 var tail=new DioramaMesh();
@@ -168,16 +190,21 @@ internal static class Treasures
                 (.429f,.288f,.261f,0),(.648f,.248f,.213f,.016f),(.822f,.165f,.157f,.023f));
             m.Oval(V(0,.44f,.15f),V(.22f,.29f,.14f),cream);
             head.Oval(V(0,.91f,.04f),V(.272f,.258f,.237f),black,0,18);
+            for(int i=-1;i<=1;i++)
+                m.Oval(V(.064f*i,.262f,-.227f),V(.068f,.056f,.164f),Ink("38465D"),i*14,9);
             for(int side=-1;side<=1;side+=2)
             {
                 head.Oval(V(side*.135f,.92f,.17f),V(.136f,.169f,.12f),cream);
-                AnimalArt.Eye(head,V(side*.17f,.977f,.274f),V(side*.55f,.25f,1),.048f);
+                head.Oval(V(side*.166f,.977f,.265f),V(.065f,.081f,.033f),red,-side*18,9);
+                AnimalArt.Eye(head,V(side*.17f,.977f,.279f),V(side*.55f,.25f,1),.048f);
                 head.Oval(V(side*.18f,.889f,.27f),V(.047f,.026f,.021f),blush);
                 if(!articulated)
                 {
                     var wing=new DioramaMesh();
                     wing.Oval(V(side*.03f,-.15f,-.035f),V(.093f,.28f,.18f),black,side*9);
-                    wing.Oval(V(side*.04f,-.28f,-.139f),V(.066f,.134f,.087f),Ink("41516A"),side*12);
+                    for(int f=0;f<3;f++)
+                        wing.Oval(V(side*.065f,-.31f+.036f*f,-.15f+.076f*f),
+                            V(.054f,.149f,.058f),f==1?Ink("627690"):Ink("41516A"),side*12,9);
                     var joint=wing.Finish("Folded wing",material,parent);
                     joint.localPosition=V(side*.22f,.64f,.01f);
                     gestures[(side+1)/2]=joint;

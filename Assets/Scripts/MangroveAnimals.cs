@@ -117,6 +117,7 @@ internal static class MangroveAnimals
             head.Oval(V(side*.33f,.035f,2.44f),V(.124f,.123f,.119f),Iris);
             AnimalArt.Eye(head,V(side*.392f,.057f,2.499f),V(side,.2f,.7f),.084f);
             head.Oval(V(side*.108f,-.062f,2.79f),V(.032f,.025f,.024f),ShellEdge,0,9);
+            head.Oval(V(side*.247f,.113f,2.22f),V(.098f,.046f,.174f),Ink("F29A61"),side*10,9);
             head.Beam(V(side*.37f,-.08f,2.39f),V(side*.28f,-.14f,2.69f),.037f,Stripe);
             for(int end=-1;end<=1;end+=2)
             {
@@ -128,6 +129,13 @@ internal static class MangroveAnimals
                 paddle.Beam(Vector3.zero,elbow,.235f*scale,TurtleSkin);
                 paddle.Beam(elbow,wrist,.175f*scale,TurtleSkin);
                 paddle.Oval(wrist,V(.34f,.135f,.27f)*scale,TurtleSkin,side*7);
+                // Flecks on the tops of the paddles surface with every stroke.
+                for(int spot=-1;spot<=1;spot++)
+                {
+                    float size=spot==0?.087f:.059f;
+                    paddle.Oval(wrist+V(side*.087f,.123f-.02f*Mathf.Abs(spot),spot*.139f)*scale,
+                        V(size,.024f,size*.8f)*scale,Stripe,0,7);
+                }
                 for(int claw=-1;claw<=1;claw++)
                     paddle.Beam(wrist+V(side*.18f,-.02f,claw*.12f)*scale,
                         wrist+V(side*(.4f-.045f*Mathf.Abs(claw)),-.075f,claw*.15f)*scale,.042f,Belly,6);

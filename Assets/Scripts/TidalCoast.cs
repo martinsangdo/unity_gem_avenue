@@ -69,7 +69,7 @@ internal static class TidalCoast
         if(island==0 && z>=8) track=Mathf.Min(track,ScenicTrail.Distance(2,x,z));
         Color field=Color.Lerp(island==0?Grass:island==1?Meadow:Heath,Sand,.13f+.08f*pattern);
         if(island==2 && z< -10) field=Color.Lerp(field,Basalt,.35f*Ramp(10,16,-z));
-        Color land=Color.Lerp(Sand,field,Ramp(2.9f,6.8f,d+.9f*pattern)*Ramp(.65f,2.1f,track));
+        Color land=Color.Lerp(Sand,field,Ramp(2.9f,6.8f,d+.9f*pattern)*Ramp(.95f,1.7f,track));
         return Color.Lerp(Color.Lerp(Surf,Wet,Ramp(-1,.2f,d)),land,Ramp(.05f,2.5f,d+.27f*pattern));
     }
 
@@ -96,11 +96,27 @@ internal static class TidalCoast
     {
         Color white=Ink("EFE2CA"), red=Ink("A95746"), rail=Ink("4C6869");
         float height=4.7f+island*.35f;
-        m.Rings(foot,V(.99f,height,.99f),new[]{0f,.22f,.5f,.81f},new[]{1f,.84f,.71f,.63f},24,white);
-        m.Rings(foot,V(.99f,height,.99f),new[]{.81f,.84f,.89f},new[]{.64f,.85f,.82f},24,red);
         var accent=island==0?Ink("DE6551"):island==1?Ink("239F97"):Ink("687DB0");
-        m.Rings(foot,V(1,height,1),new[]{-.04f,.04f,.07f,.09f},new[]{1.08f,1.1f,1.07f,.98f},28,rail);
-        m.Rings(foot,V(1,height,1),new[]{.49f,.51f,.62f,.64f},new[]{.69f,.726f,.695f,.65f},28,accent);
+        // Join painted sections at their rims so the tower has no overlapping stripe faces.
+        float[] bands={0,.32f,.45f,.61f,.75f,.81f};
+        float[] radii={.99f,.815f,.772f,.71f,.668f,.624f};
+        for(int row=0;row<bands.Length-1;row++)
+        {
+            Color paint=row%2==0?white:accent;
+            Vector3 At(int i,int j)
+            {
+                float a=i*Mathf.PI/12;
+                return foot+V(Mathf.Cos(a)*radii[j],bands[j]*height,Mathf.Sin(a)*radii[j]);
+            }
+            for(int i=0;i<24;i++)
+            {
+                var a=At(i,row);var b=At(i,row+1);
+                var c=At(i+1,row+1);var d=At(i+1,row);
+                m.Face(a,b,c,paint);m.Face(a,c,d,paint);
+            }
+        }
+        m.Rings(foot,V(1,height,1),new[]{.81f,.84f,.89f},new[]{.64f,.96f,.92f},24,rail);
+        m.Rings(foot,V(1,height,1),new[]{-.04f,.04f,.07f,.09f},new[]{1.08f,1.1f,1.07f,.98f},24,rail);
         var door=foot+V(-.93f,.56f,0);
         m.SoftBox(door,V(.21f,1.12f,.77f),rail,.09f);
         m.Oval(door+V(.047f,.52f,0),V(.15f,.38f,.386f),rail);
@@ -114,20 +130,40 @@ internal static class TidalCoast
             m.Beam(Post(j),top,.031f,rail,6);
             m.Beam(top,Post(j+1)+Vector3.up*.32f,.042f,accent,7);
         }
+        // A glazed lantern gallery framed by dark mullions and a copper hood.
+        float gallery=.89f*height;
+        var lens=foot+Vector3.up*(gallery+.51f);
+        m.Rings(lens,Vector3.one,new[]{-.52f,-.34f,-.21f,.23f,.36f,.49f},
+            new[]{.39f,.5f,.534f,.534f,.5f,.39f},14,Ink("FFBF4B"));
+        m.Disc(lens,V(.547f,.149f,.547f),Ink("FFF4B5"),16);
         for(int j=0;j<6;j++)
         {
             float a=j*Mathf.PI/3;
-            Vector3 post=V(Mathf.Sin(a)*.56f,0,Mathf.Cos(a)*.56f);
-            m.Beam(foot+post+Vector3.up*.89f*height,foot+post+Vector3.up*height,.052f,rail,6);
+            Vector3 post=lens+V(Mathf.Sin(a)*.596f,0,Mathf.Cos(a)*.596f);
+            m.Beam(post-Vector3.up*.54f,post+Vector3.up*.52f,.057f,rail,6);
         }
-        m.Oval(foot+Vector3.up*.945f*height,V(.32f,.29f,.32f),Ink("F6CD77"),0,10);
-        m.Rings(foot+Vector3.up*height,Vector3.one,
-            new[]{-.05f,.03f,.13f,.29f,.48f,.56f},new[]{.74f,.86f,.82f,.65f,.38f,.095f},
-            24,island==1?rail:red);
-        m.Oval(foot+Vector3.up*(height+.6f),Vector3.one*.145f,Ink("FFD474"));
-        var inward=foot+Vector3.forward*(foot.z<0?.79f:-.79f)+Vector3.up*1.64f;
-        m.Oval(inward,Vector3.one*.295f,rail);
-        m.Oval(inward+Vector3.back*.088f,Vector3.one*.242f,Ink("FFDE86"));
+        var eaves=lens+Vector3.up*.49f;
+        m.Disc(eaves,V(.87f,.06f,.87f),rail,20);
+        m.Rings(eaves,Vector3.one,new[]{.04f,.12f,.21f,.32f,.48f,.61f},
+            new[]{.93f,.94f,.74f,.53f,.33f,.12f},20,island==1?accent:red);
+        var peak=eaves+Vector3.up*.68f;
+        m.Oval(peak,Vector3.one*.164f,Ink("FFD474"),0,10);
+        m.Beam(peak,peak+Vector3.up*.93f,.043f,rail,7);
+        var flagTop=peak+Vector3.up*.91f;
+        var tip=flagTop+V(.94f,-.13f,.18f);
+        var lower=flagTop-Vector3.up*.49f;
+        m.Face(flagTop,lower,tip,accent);
+        m.Face(flagTop,tip,lower,accent);
+        m.Beam(flagTop,tip,.027f,white,5);
+        // Two land-facing windows use shallow glazed drums instead of round protrusions.
+        for(int side=-1;side<=1;side+=2)
+        {
+            var outward=V(.56f*side,0,foot.z<0?.83f:-.83f);
+            var center=foot+outward*.829f+Vector3.up*(height*.25f);
+            m.Beam(center-outward*.11f,center+outward*.091f,.245f,rail,12);
+            m.Beam(center+outward*.09f,center+outward*.11f,.183f,Ink("FFDE86"),12);
+            m.Beam(center+outward*.119f-Vector3.up*.185f,center+outward*.119f+Vector3.up*.185f,.024f,rail,5);
+        }
     }
 
     public static void Pool(DioramaMesh m,Vector3 center,float width,float depth)

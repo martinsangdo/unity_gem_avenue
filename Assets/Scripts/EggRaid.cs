@@ -382,15 +382,16 @@ public sealed partial class EggRaid : MonoBehaviour
         characterMaterial=new Material(islandMaterial);
         characterMaterial.SetFloat("_Character",1);
         Shader.SetGlobalTexture("_StoryBrush",Resources.Load<Texture2D>("StoryBrush"));
-        var sun=Root("Afternoon sun",Vector3.zero).gameObject.AddComponent<Light>();
+        sun=Root("Afternoon sun",Vector3.zero).gameObject.AddComponent<Light>();
         sun.type=LightType.Directional;
         sun.transform.rotation=Quaternion.LookRotation(new Vector3(.45f,-1,.38f));
         sun.shadows=LightShadows.Soft;
-        sun.shadowStrength=.55f;
-        sun.shadowBias=.035f;
+        sun.shadowBias=.16f;
+        GameplayQuality(true);
         sun.shadowNormalBias=.24f;
         harbor=Root("Harbor",Vector3.zero);
         SuneggArt.Island(islandMaterial,harbor);
+        AddLandmarks(harbor,1);
         TidalIslands.Ferry(islandMaterial,harbor,HarborDock);
         var hatchery=Root("Hatchery",home);
         hatchery.SetParent(harbor,true);
@@ -427,8 +428,45 @@ public sealed partial class EggRaid : MonoBehaviour
         if(OnTrail) { runner.position=TrailCheckpoint; cameraFocus=CameraTarget(); PositionCamera(); }
     }
 
+    Light sun;
+    int previousSamples=-1;
+    float previousShadowDistance;
+    ShadowResolution previousShadowResolution;
+
+    // QualitySettings are shared by every camera. Restore the original preset when the game scene closes.
+    void GameplayQuality(bool active)
+    {
+        if(active==(previousSamples>=0)) return;
+        if(active)
+        {
+            previousSamples=QualitySettings.antiAliasing;
+            previousShadowDistance=QualitySettings.shadowDistance;
+            previousShadowResolution=QualitySettings.shadowResolution;
+            // Respect the two low-end presets. Medium uses the mobile budget in Editor too.
+            int tier=QualitySettings.GetQualityLevel();
+            if(tier<2) return;
+            int samples=Application.isMobilePlatform || tier==2 ? 2 : 4;
+            if(previousSamples<samples) QualitySettings.antiAliasing=samples;
+            if(QualitySettings.shadows!=ShadowQuality.Disable)
+            {
+                // At maximum zoom the courier is 36 units away. Reserve space for the next bend.
+                QualitySettings.shadowDistance=46;
+                if(previousShadowResolution==ShadowResolution.Low)
+                    QualitySettings.shadowResolution=ShadowResolution.Medium;
+            }
+        }
+        else
+        {
+            QualitySettings.antiAliasing=previousSamples;
+            QualitySettings.shadowDistance=previousShadowDistance;
+            QualitySettings.shadowResolution=previousShadowResolution;
+            previousSamples=-1;
+        }
+    }
+
     void OnDestroy()
     {
+        GameplayQuality(false);
         if(friendsOpen)
         {
             Time.timeScale=timeScaleBeforeSettings;
@@ -554,7 +592,16 @@ public sealed partial class EggRaid : MonoBehaviour
         if(direction.sqrMagnitude>.01f) runner.forward=direction;
         float distance = Vector3.Distance(previous,runner.position);
         float effort = Mathf.Clamp01(distance / Mathf.Max(.0001f, RunSpeed*Time.deltaTime));
-        avatar.Animate(distance,effort,phase==Phase.Carrying || carried>=0 || holdingParcel);
+        // The home planks and hatchery pad sit above the movement plane.
+        float floor=0;
+        if(!OnTrail)
+        {
+            Vector3 local=runner.position-home;
+            float edge=Mathf.Max(Mathf.Abs(local.x)-3.4f,Mathf.Abs(local.z)-2.5f);
+            floor=.045f*(1-Mathf.SmoothStep(0,1,edge/.25f))
+                +.099f*(1-Mathf.SmoothStep(0,1,(local.magnitude-1.55f)/.2f));
+        }
+        avatar.Animate(distance,effort,phase==Phase.Carrying || carried>=0 || holdingParcel,floor);
         sails.Rotate(0,0,Time.deltaTime*35);
         if(OnTrail) StepTrail(Time.deltaTime); else if(atSea) StepHunt(); else StepRaid(Time.deltaTime);
         if(Input.GetKeyDown(KeyCode.F) && !editingDisplay) Travel();
@@ -698,7 +745,7 @@ public sealed partial class EggRaid : MonoBehaviour
                 guardDelay=site.reaction;
                 if(i==CoralTier) AimCoral(site.guard);
                 PlayCue(Cue.Pickup);
-                avatar.Hold(site.egg);
+                avatar.HoldEgg(site.egg);
                 return;
             }
         }
@@ -707,7 +754,7 @@ public sealed partial class EggRaid : MonoBehaviour
         var guard=n.guard;
         if(phase==Phase.Carrying)
         {
-            avatar.Hold(egg);
+            avatar.HoldEgg(egg);
             bool hit;
             if(activeTier==CoralTier)
                 hit=StepCoral(guard,dt);

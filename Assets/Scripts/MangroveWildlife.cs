@@ -44,6 +44,18 @@ internal sealed class MangroveWildlife
             plumage.Oval(V(side*.089f,.53f,.078f),V(.09f,.052f,.18f),Ink("58C6D9"),side*6,10);
             plumage.Beam(V(side*.095f,-.19f,0),V(side*.11f,-.29f,.04f),.028f,Ink("B95A39"),6);
         }
+        // Swept crown and graduated tail fan keep the guide legible from overhead.
+        for(int k=-2;k<=2;k++)
+        {
+            float edge=Mathf.Abs(k)*.5f;
+            var crest=V(.073f*k,.536f-.05f*edge,-.014f);
+            var tip=crest+V(.023f*k,.13f-.08f*edge,-.32f+.09f*edge);
+            plumage.Rings((crest+tip)*.5f,V(.068f,(tip-crest).magnitude*.5f,.068f),
+                new[]{-1f,-.45f,.72f,1f},new[]{.65f,1,.38f,0},7,
+                k%2==0?Ink("137BB4"):Ink("59DADB"),Quaternion.FromToRotation(Vector3.up,tip-crest));
+            plumage.Oval(V(k*.074f,.035f,-.60f+.09f*edge),V(.078f,.045f,.29f),
+                k%2==0?Ink("194C83"):Ink("27B9C9"),-k*6,8);
+        }
         bird=plumage.Finish("Kingfisher",material,root);
         for(int i=0;i<wings.Length;i++)
         {
@@ -161,9 +173,11 @@ internal sealed class MangroveWildlife
         Vector3 aim=flying?tangent*direction:heading;
         var gaze=Quaternion.LookRotation(aim)*Quaternion.Euler(
             flying?-direction*21*Mathf.Cos(Mathf.PI*leg):6*Mathf.Sin(clock*2.1f),
-            flying?0:11*Mathf.Sin(clock*1.38f),0);
+            flying?0:11*Mathf.Sin(clock*1.38f),flying?direction*14*arc:0);
         bird.localRotation=dt<=0?gaze:Quaternion.Slerp(bird.localRotation,gaze,1-Mathf.Exp(-11*dt));
-        float beat=Mathf.Lerp(-44,13+42*Mathf.Sin(clock*19),spread);
+        // Flick the folded wings between flights.
+        float flick=Mathf.Max(0,Mathf.Sin(clock*2.7f)-.7f)*Mathf.Abs(Mathf.Sin(clock*11));
+        float beat=Mathf.Lerp(-44+48*flick,13+42*Mathf.Sin(clock*19),spread);
         for(int i=0;i<wings.Length;i++)
         {
             float side=i==0?-1:1;

@@ -22,7 +22,10 @@ Shader "Sunegg/Meadow Tint"
             sampler2D _StoryBrush;
             float3 _CourierFoot;
             half3 _StoryMist;
+            float4 _ShellWake;
+            float _TideFill;
             half _Character;
+            #include "StoryMist.cginc"
 
             // Continuous, world-anchored colour variation. Filter out fine detail as
             // its footprint approaches a pixel so it stays stable while orbiting.
@@ -102,9 +105,15 @@ Shader "Sunegg/Meadow Tint"
                     float wave=sin(p.y*5.1+p.x*1.3+bends*8+flow*3+t*.85);
                     float fade=1-smoothstep(.06,.5,max(fwidth(p.x),fwidth(p.y)));
                     surface=lerp(half3(.105,.32,.32),half3(.27,.55,.49),bends*.65+flow*.35);
-                    surface+=half3(.105,.13,.11)*smoothstep(.74,1,wave)*smoothstep(.47,.77,flow)*fade;
+                    surface+=half3(.105,.13,.11)*smoothstep(.74,1,wave)*smoothstep(.53,.88,flow)*fade;
+                    // Paired wavelets expand from the swimming turtle, below the crossing signs.
+                    float2 offset=(p-_ShellWake.xy)*float2(.88,1);
+                    float radius=length(offset);
+                    float rings=sin(radius*10-t*4+flow);
+                    surface+=half3(.24,.31,.25)*_ShellWake.z*fade*smoothstep(.67,.99,rings)
+                        *(1-smoothstep(1.25,3.25,radius));
                     float mist=smoothstep(30,87,length(p-_WorldSpaceCameraPos.xz));
-                    return fixed4(lerp(surface,_StoryMist,max(mist,.94*smoothstep(10,25,length(p-_CourierFoot.xz)))),1);
+                    return fixed4(lerp(surface,_StoryMist,StoryVeil(i.world-_CourierFoot,mist)),1);
                 }
                 #elif defined(ASPEN_WATER)
                 {
@@ -113,34 +122,47 @@ Shader "Sunegg/Meadow Tint"
                     float shore=max(abs(p.x)-13.0,p.y-15.0);
                     float canopy=landscapeNoise(p*float2(.33,.13));
                     float bank=smoothstep(-4,5,shore+canopy*4);
-                    float ripple=sin(p.y*7+p.x*.64+canopy*5+_Time.y*.85);
+                    float wind=sin(p.x*1.7+p.y*.84+_Time.y*.74);
+                    float ripple=sin(p.y*7+p.x*.64+canopy*5+wind*1.36+_Time.y*.85);
                     float reflections=smoothstep(.34,.80,canopy+ripple*.045)*bank;
                     surface=lerp(half3(.22,.52,.54),half3(.38,.63,.59),canopy);
                     surface=lerp(surface,half3(.52,.56,.34),reflections*.69);
                     float fade=1-smoothstep(.08,.42,max(fwidth(p.x),fwidth(p.y)));
-                    float glints=smoothstep(.88,.99,ripple)*smoothstep(.52,.75,canopy)*fade;
-                    surface+=half3(.12,.12,.08)*glints;
+                    float glints=smoothstep(.88,.99,ripple)*smoothstep(.52,.75,canopy)*smoothstep(-.35,.83,wind)*fade;
+                    surface+=half3(.21,.20,.14)*glints+fade*.026*wind;
                     float mist=smoothstep(26,75,length(p-_WorldSpaceCameraPos.xz));
-                    return fixed4(lerp(surface,_StoryMist,max(mist,.94*smoothstep(10,25,length(p-_CourierFoot.xz)))),1);
+                    return fixed4(lerp(surface,_StoryMist,StoryVeil(i.world-_CourierFoot,mist)),1);
                 }
                 #elif defined(BIOME_GROUND)
                 {
                     float2 p=i.world.xz;
                     float broad=landscapeNoise(p*.54);
 
-                    surface*=.967+.066*broad;
+                    surface*=1+.138*(broad-.5);
                 }
                 #elif defined(TIDAL_WATER)
                 {
                     float2 p=i.world.xz;
+                    // Interpolated seabed follows the real coves and the two tidal shortcuts.
+                    float t=_Time.y;
                     float islandX=clamp(round((p.x+15)/35),0,2)*35-15;
                     float2 margin=abs(p-float2(islandX,0))-float2(15,23);
-                    float shore=max(0,length(max(margin,0)) + (landscapeNoise(p*.19)-.5)*2);
-                    float ripple=sin(p.x*2.3+p.y*.87+_Time.y*1.5+sin(p.y*.71));
-                    float swell=sin(shore*4-_Time.y*1.8+ripple*.65);
-                    surface=lerp(half3(.21,.73,.71),half3(.075,.42,.58),smoothstep(0,12,shore));
-                    float detail=1-smoothstep(.08,.45,max(fwidth(p.x),fwidth(p.y)));
-                    surface+=detail*(.035*ripple+.16*smoothstep(.78,.98,swell)*(1-smoothstep(.3,4.5,shore)));
+                    margin=lerp(margin,abs(p)-float2(27,15),i.tint.g);
+                    float chop=landscapeNoise(p*.42+float2(.14*t,0));
+                    float shore=length(max(margin,0)) + chop*1.5;
+                    float detail=1-smoothstep(.065,.38,max(fwidth(p.x),fwidth(p.y)));
+                    float swell=sin(shore*2.45+t*1.42+chop*4);
+                    float crest=sin(p.y*5.4+p.x*1.07+chop*8-t*1.6);
+                    float depth=i.tint.r+.085*_TideFill*(1-i.tint.g);
+                    float lace=abs(depth-.68-.095*swell-.24*(chop-.5));
+                    float foam=(1-smoothstep(.024,.117,lace))*(.34+.5*chop);
+                    float glint=smoothstep(.89,.99,crest)*smoothstep(.46,.81,chop);
+                    surface=lerp(half3(.19,.76,.74),half3(.07,.39,.62),smoothstep(0,13,shore));
+                    surface+=half3(.19,.14,.08)*(1-smoothstep(.5,1,depth));
+                    surface+=detail*(.025*swell+.032*crest+.23*glint);
+                    surface=lerp(surface,half3(.93,1,.94),detail*foam);
+                    float mist=smoothstep(33,96,length(p-_WorldSpaceCameraPos.xz));
+                    return fixed4(lerp(surface,_StoryMist,StoryVeil(i.world-_CourierFoot,mist)),1);
                 }
                 #endif
                 #if !defined(TIDAL_WATER)
@@ -151,6 +173,8 @@ Shader "Sunegg/Meadow Tint"
                     half3 sun=_WorldSpaceLightPos0.xyz;
                     half wrap=smoothstep(-.74h,1.0h,dot(n,sun));
                     half3 light=lerp(half3(.62,.64,.78),half3(1.12,1.095,1.035),wrap);
+                    // Warmer highlights and cooler shaded faces in afternoon light.
+                    light+=lerp(half3(-.044,-.018,.024),half3(.032,.012,-.024),wrap);
                     half edge=1-saturate(dot(n,eye));
                     half sheen=saturate(dot(n,normalize(eye+sun)));
                     sheen*=sheen;
@@ -159,7 +183,7 @@ Shader "Sunegg/Meadow Tint"
                     half gray=dot(surface,half3(.25,.62,.13));
                     surface=lerp(gray.xxx,surface,1.14h);
                     #if defined(BIOME_GROUND)
-                        surface*=lerp(1.0h,paint(i),.38h);
+                        surface*=lerp(1.0h,paint(i),.84h);
                         half gloss=.012h;
                     #else
                         half gloss=lerp(.064h,.135h,_Character);
@@ -180,9 +204,7 @@ Shader "Sunegg/Meadow Tint"
                 #endif
                 // Keep the trail ahead clear and let distant low ground dissolve
                 // into mist. The skyline remains visible above it.
-                float range=length(i.world.xz-_CourierFoot.xz);
-                half veil=smoothstep(10,25,range)*(1-smoothstep(5,15,i.world.y-_CourierFoot.y));
-                return fixed4(lerp(surface,_StoryMist,max(i.haze,veil*.94h)),1);
+                return fixed4(lerp(surface,_StoryMist,StoryVeil(i.world-_CourierFoot,i.haze)),1);
             }
             ENDCG
         }

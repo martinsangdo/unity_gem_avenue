@@ -5,6 +5,7 @@ public sealed partial class EggRaid
     static readonly Vector3 HarborDock=new Vector3(-21,0,-10);
     Transform harbor, archipelago;
     Skybox paintedSky;
+    RegionAir air;
     TidalIslands islands;
     readonly Transform[] finds=new Transform[4];
     readonly Transform[] dockPairs=new Transform[4];
@@ -37,11 +38,39 @@ public sealed partial class EggRaid
         else routeMenu=!routeMenu;
     }
 
+    // Run once when a destination is built. Small moving parts still receive shadows,
+    // but don't each need a separate draw into the mobile shadow map.
+    static void LimitDetailShadows(Transform region)
+    {
+        if(!Application.isMobilePlatform && QualitySettings.GetQualityLevel()>2) return;
+        foreach(var renderer in region.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            Vector3 size=Vector3.Scale(renderer.localBounds.size,renderer.transform.lossyScale);
+            if(size.sqrMagnitude<1.5f*1.5f)
+                renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+    }
+
+    // Static scenery shares the landscape palette and never participates in collision.
+    void AddLandmarks(Transform parent,int level)
+    {
+        var obj=new GameObject("Shore and settlement details");
+        obj.transform.SetParent(parent,false);
+        var mesh=Resources.Load<Mesh>("Places/Region"+level);
+        // The player never needs a second, CPU-readable copy of the baked geometry.
+        if(!Application.isEditor && mesh.isReadable) mesh.UploadMeshData(true);
+        obj.AddComponent<MeshFilter>().sharedMesh=mesh;
+        var renderer=obj.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial=islandMaterial;
+        renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
     void ApplyRegion()
     {
         if(atSea && !archipelago)
         {
             archipelago=Root("Tidal Islands",Vector3.zero);
+            AddLandmarks(archipelago,2);
             islands=new TidalIslands(islandMaterial,archipelago);
             TidalIslands.Ferry(islandMaterial,archipelago,TidalIslands.Dock);
             for(int i=0;i<finds.Length;i++)
@@ -57,6 +86,7 @@ public sealed partial class EggRaid
             }
             peckingBird=Treasures.Model(3,true,characterMaterial,archipelago);
             peckingBird.name="Sea glass shorebird";
+            LimitDetailShadows(archipelago);
         }
         if(trailRoot) { trailRoot.gameObject.SetActive(false); Destroy(trailRoot.gameObject); }
         pursuer=null; trail=null; parcel=null; holdingParcel=false;
@@ -67,6 +97,13 @@ public sealed partial class EggRaid
             paintedSky.material=Resources.Load<Material>("AspenSky");
         }
         paintedSky.enabled=expeditionLevel!=8;
+        // Let reflected river light soften the shade under the ferry canopy.
+        sun.shadowStrength=CurrentLevel==6 ? .38f : .55f;
+        if(QualitySettings.GetQualityLevel()>=2)
+        {
+            air??=new RegionAir(transform);
+            air.SetRegion(CurrentLevel);
+        }
         // Keep distant landforms in the same palette as the horizon.
         var mist=expeditionLevel switch
         {
@@ -75,7 +112,12 @@ public sealed partial class EggRaid
         };
         Shader.SetGlobalColor("_StoryMist",DioramaMesh.Ink(mist));
         view.clearFlags=paintedSky.enabled ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
-        if(OnTrail) BuildTrail();
+        if(OnTrail)
+        {
+            BuildTrail();
+            AddLandmarks(trailRoot,CurrentLevel);
+            LimitDetailShadows(trailRoot);
+        }
         BuildScenicTrail();
         DressForArrival();
         deck.gameObject.SetActive(!OnTrail);

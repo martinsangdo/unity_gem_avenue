@@ -98,7 +98,7 @@ internal static class MangroveTerrain
         dry=Color.Lerp(dry,grove,Ramp(.15f,1.1f,height+.16f*patches)*.83f);
         // A soft band of damp sand describes the rounded bank beside each landing.
         float lip=1-Ramp(.03f,.56f,Mathf.Abs(distance-.18f+.09f*patches));
-        Color bank=Color.Lerp(wet,dry,Ramp(-.14f,.86f,distance+.14f*patches));
+        Color bank=Color.Lerp(wet,dry,Ramp(.08f,.64f,distance+.14f*patches));
         return Color.Lerp(bank,sand,.44f*lip);
     }
 

@@ -49,6 +49,8 @@ public sealed class ChickMotion : MonoBehaviour
         float dip=(Pulse(beat,.46f)+Pulse(beat-.58f,.39f))*(1-moving);
         float glance=Mathf.Sin(t*1.27f)*Pulse(beat-1.28f,period-1.28f)*(1-moving);
         float fluff=Pulse(beat-1.02f,.78f);
+        // A curious head tilt and alternating wing flick follow the double peck.
+        float tilt=Pulse(beat-1.82f,.95f)*(1-moving);
         float step=stride*2*Mathf.PI;
         float sway=Mathf.Cos(step)*moving;
         // A chick's beak faces local -Z. Lower its neck while the toes
@@ -56,7 +58,7 @@ public sealed class ChickMotion : MonoBehaviour
         transform.localPosition=new Vector3(.033f*sway,
             .009f*Mathf.Sin(t*3)-.052f*dip+.055f*moving*Mathf.Sin(step)*Mathf.Sin(step),-.034f*dip);
         face.localPosition=new Vector3(0,.473f-.091f*dip,.006f-.151f*dip);
-        face.localRotation=Quaternion.Euler(-53*dip+3*sway,23*glance,7*glance-4*sway);
+        face.localRotation=Quaternion.Euler(-53*dip+3*sway,23*glance,7*glance-4*sway+14*tilt);
         AnimalArt.Blink(eyes,t,period*.72f);
         for(int i=0;i<2;i++)
         {
@@ -66,7 +68,7 @@ public sealed class ChickMotion : MonoBehaviour
             float z=cycle<.5f?.2f*(4*cycle-1):Mathf.SmoothStep(.2f,-.2f,swing);
             feet[i].localPosition=new Vector3(side*.142f,.11f*moving*Mathf.Sin(swing*Mathf.PI),-.045f+z*moving);
             wings[i].localRotation=Quaternion.Euler(9*sway,0,
-                side*(fluff*(32+19*Mathf.Sin(23*t))+moving*(29+13*Mathf.Sin(step))+4*dip));
+                side*(fluff*(39+25*Mathf.Sin(23*t+side*.65f))+moving*(29+13*Mathf.Sin(step))+4*dip));
         }
     }
 }

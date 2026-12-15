@@ -80,14 +80,18 @@ internal sealed partial class DiscoveryTrail
             head.localRotation=Quaternion.Euler(chew*18+9*bite+3*Mathf.Sin(2*t),
                 idle*12*Mathf.Sin(1.6f*t),idle*5*Mathf.Sin(2.2f*t));
             head.localPosition=V(0,.58f+.014f*Mathf.Sin(3*t)-.025f*bite,.24f+.039f*bite);
-            tail.localRotation=Quaternion.Euler(3+5*swim*Mathf.Cos(5*t),
-                (5+walk*10+swim*19)*Mathf.Sin(t*(swim>0?5:3)),0);
+            // The paddle banks with each stroke and lifts clear as the cutter steps away.
+            float sweep=Mathf.Sin(t*(swim>0?5:3));
+            tail.localRotation=Quaternion.Euler(3+walk*9+5*swim*Mathf.Cos(5*t),
+                (5+walk*10+swim*23)*sweep,swim*19*sweep);
             for(int i=0;i<2;i++)
             {
                 float side=i*2-1;
                 float stroke=side*(walk*Mathf.Sin(9*t)+swim*Mathf.Sin(6*t));
+                float reach=swim*Mathf.Cos(6*t)*side;
                 paws[i].localRotation=Quaternion.Euler(-19-26*chew+12*bite+stroke*39,
-                    -side*16,side*10);
+                    -side*(16+28*reach),side*(10+13*swim));
+                paws[i].localPosition=V(side*.338f,.392f+.035f*bite,.251f+.068f*reach);
             }
         }
     }
@@ -103,9 +107,15 @@ internal sealed partial class DiscoveryTrail
             m.Oval(V(side*.302f,.107f,-.28f),V(.14f,.107f,.206f),paw);
         var body=m.Finish("Beaver",material,root);
         var tail=new DioramaMesh();
-        tail.Oval(V(0,0,-.46f),V(.326f,.093f,.567f),Ink("684147"),0,18);
-        for(int j=-2;j<=2;j++)
-            tail.Oval(V(0,.077f-.006f*j*j,-.54f+j*.14f),V(.202f,.02f,.032f),Ink("97634D"),0,9);
+        // Narrow at the rump and broad toward the rounded, flattened end.
+        Color paddle=Ink("593745"),scutes=Ink("AB6953");
+        tail.Sculpt(16,11,(row,a)=>{
+            float width=row switch {0 or 10=>0, 1=>.148f, 2=>.182f, 3=>.237f,
+                4=>.304f, 5=>.351f, 6=>.375f, 7=>.369f, 8=>.328f, _=>.245f};
+            float top=Mathf.Sin(a);
+            return (V(width*Mathf.Cos(a),width*.276f*top,-row*.11f),
+                Color.Lerp(paddle,scutes,Mathf.Max(0,top)*(row%2==0?.74f:.39f)));
+        });
         pose.tail=tail.Finish("Paddle tail",material,body);
         pose.tail.localPosition=V(0,.17f,-.42f);
         var face=new DioramaMesh();
@@ -113,6 +123,7 @@ internal sealed partial class DiscoveryTrail
         for(int i=0;i<2;i++)
         {
             int s=2*i-1;
+            face.Oval(V(s*.287f,.097f,.294f),V(.166f,.139f,.174f),Ink("C67742"),s*22,10);
             face.Oval(V(s*.239f,.39f,.15f),V(.121f,.137f,.093f),fur);
             face.Oval(V(s*.242f,.402f,.217f),V(.076f,.085f,.044f),Ink("F49477"));
             face.Oval(V(s*.115f,.026f,.532f),V(.176f,.13f,.138f),cream);
@@ -123,8 +134,9 @@ internal sealed partial class DiscoveryTrail
                 face.Beam(V(s*.177f,.037f,.624f),V(s*.412f,.044f+whisker*.061f,.559f),.009f,cream,6);
             var arm=new DioramaMesh();
             arm.Oval(V(0,-.075f,.095f),V(.11f,.124f,.213f),paw);
+            for(int j=-1;j<=1;j++)
+                arm.Oval(V(j*.055f,-.083f,.267f),V(.04f,.055f,.067f),Ink("B67854"),0,8);
             pose.paws[i]=arm.Finish("Front paw",material,body);
-            pose.paws[i].localPosition=V(s*.338f,.392f,.251f);
         }
         face.Oval(V(0,.11f,.637f),V(.106f,.076f,.08f),Ink("462F39"));
         face.Oval(V(-.031f,.144f,.699f),Vector3.one*.021f,Color.white,0,8);
@@ -232,6 +244,19 @@ internal sealed partial class DiscoveryTrail
     void FerryHouse()
     {
         var trim=Ink("258589");
+        // Low timber landing. The central gap above the boards stays open for steering.
+        for(int j=-4;j<=4;j++)
+        {
+            var plank=V(j*.468f,-.041f,-.47f);
+            scenery.Block(plank,V(.455f,.134f,2.14f),j%2==0?HoneyWood:Ink("BF8150"));
+            for(int end=-1;end<=1;end+=2)
+                scenery.Disc(plank+V(0,.068f,end*.946f),V(.043f,.009f,.043f),Wood,7);
+        }
+        // The teal flag above the awning marks home from either landing.
+        var mast=V(-1.64f,3.51f,-.5f);
+        scenery.Beam(mast,mast+Vector3.up*1.92f,.061f,Wood,9);
+        SuneggArt.Canvas(scenery,mast+Vector3.up*1.06f,Vector3.up*.71f,V(-1.26f,-.14f,.1f),trim,Ink("FFF1C2"));
+        scenery.Oval(mast+Vector3.up*1.93f,Vector3.one*.115f,Ink("FFD074"),0,9);
         for(int side=-1;side<=1;side+=2)
         for(int end=-1;end<=1;end+=2)
         {
@@ -239,6 +264,13 @@ internal sealed partial class DiscoveryTrail
             scenery.Rings(foot,Vector3.one,new[]{-.2f,.18f,.43f,2.75f,3.56f},
                 new[]{.22f,.22f,.16f,.14f,.22f},14,Wood);
             scenery.Beam(foot+V(0,2.48f,0),foot+V(-side*.74f,3.32f,0),.088f,HoneyWood,10);
+            // Two pairs of glazed storm lamps, built into the same mesh as the posts.
+            var lamp=foot+V(side*.37f,2.13f,0);
+            scenery.Beam(foot+Vector3.up*2.59f,lamp+Vector3.up*.46f,.064f,Wood,7);
+            scenery.Beam(lamp+Vector3.up*.46f,lamp+Vector3.up*.23f,.026f,trim,6);
+            scenery.Rings(lamp,Vector3.one,new[]{-.22f,-.16f,.14f,.22f},new[]{.13f,.175f,.16f,.12f},8,Ink("FFEA93"));
+            scenery.Point(lamp+Vector3.up*.226f,V(.24f,.086f,.24f),trim,0,8);
+            scenery.Disc(lamp-Vector3.up*.228f,V(.19f,.045f,.19f),trim,8);
             foreach(float y in new[]{.39f,2.77f,3.13f})
                 scenery.Oval(foot+Vector3.up*y,V(.205f,.12f,.205f),trim);
         }

@@ -3,21 +3,22 @@ using static DioramaMesh;
 
 internal sealed class CourierClothes
 {
-    readonly Transform model;
+    readonly Transform model, hat;
     readonly Transform[] moving=new Transform[2];
     readonly int style;
 
-    public CourierClothes(int outfit,Material mat,Transform parent,Transform[] legs=null)
+    public CourierClothes(int outfit,Material mat,Transform parent,Transform[] legs=null,Transform head=null)
     {
         style=outfit;
         var cloth=new DioramaMesh();
+        var crown=new DioramaMesh();
         var yellow=Ink("FFDB4B"); var green=Ink("317A58"); var blue=Ink("3471AA");
         var red=Ink("EF514B"); var purple=Ink("8651AB"); var mint=Ink("BCECA5");
         if(style==1)
         {
-            cloth.Oval(V(0,2.045f,.025f),V(.643f,.063f,.613f),yellow,0,28);
-            cloth.Oval(V(0,2.135f,0),V(.493f,.302f,.463f),yellow,0,24);
-            cloth.Disc(V(0,2.138f,0),V(.497f,.042f,.47f),blue,28);
+            crown.Oval(V(0,2.045f,.025f),V(.643f,.063f,.613f),yellow,0,28);
+            crown.Oval(V(0,2.135f,0),V(.493f,.302f,.463f),yellow,0,24);
+            crown.Disc(V(0,2.138f,0),V(.497f,.042f,.47f),blue,28);
             cloth.Profile(Color.white,24,(.765f,.352f,.25f,0),(.82f,.388f,.276f,0),
                 (1.20f,.39f,.278f,0),(1.29f,.363f,.251f,0),(1.325f,.309f,.216f,0));
             for(int i=0;i<3;i++)
@@ -30,9 +31,9 @@ internal sealed class CourierClothes
         }
         else if(style==2)
         {
-            cloth.Oval(V(0,2.112f,0),V(.503f,.334f,.474f),red,0,24);
-            cloth.Profile(red,28,(2f,.452f,.421f,0),(2.044f,.507f,.482f,0),(2.111f,.497f,.468f,0));
-            cloth.Oval(V(0,2.462f,0),V(.135f,.14f,.135f),Color.white);
+            crown.Oval(V(0,2.112f,0),V(.503f,.334f,.474f),red,0,24);
+            crown.Profile(red,28,(2f,.452f,.421f,0),(2.044f,.507f,.482f,0),(2.111f,.497f,.468f,0));
+            crown.Oval(V(0,2.462f,0),V(.135f,.14f,.135f),Color.white);
             cloth.Profile(blue,24,(.699f,.332f,.24f,0),(.76f,.398f,.29f,0),
                 (.94f,.423f,.311f,0),(1.18f,.407f,.304f,0),(1.31f,.356f,.26f,0),(1.38f,.27f,.18f,0));
             cloth.Oval(V(0,1.356f,0),V(.385f,.12f,.296f),red,0,22);
@@ -45,10 +46,11 @@ internal sealed class CourierClothes
             for(int side=-1;side<=1;side+=2)
             {
                 var tip=V(side*.424f,2.596f,.07f);
-                cloth.Beam(V(side*.224f,2.169f,0),tip,.038f,purple);
-                cloth.Oval(tip,V(.09f,.095f,.09f),mint);
+                crown.Beam(V(side*.224f,2.169f,0),tip,.038f,purple);
+                crown.Oval(tip,V(.09f,.095f,.09f),mint);
             }
         }
+        hat=crown.Finish("Outfit hat",mat,head ? head : parent);
         model=cloth.Finish("Courier outfit",mat,parent);
         for(int i=0;i<2;i++)
         {
@@ -66,6 +68,7 @@ internal sealed class CourierClothes
     public void Show(bool visible)
     {
         model.gameObject.SetActive(visible);
+        hat.gameObject.SetActive(visible);
         foreach(var part in moving) part.gameObject.SetActive(visible);
     }
 

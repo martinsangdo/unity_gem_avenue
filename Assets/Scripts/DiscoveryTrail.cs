@@ -127,7 +127,7 @@ internal sealed partial class DiscoveryTrail : ExpeditionMap
     // are shared by adjacent triangles, including the rim's vertical skirt.
     void BuildGround()
     {
-        Color soil=Ink(level==6?"7E9858":level==7?"D5ECF8":"C8AAA9");
+        Color soil=Ink(level==6?"7E9858":level==7?"C1DBEC":"C8AAA9");
         Color rim=Ink(level==6?"967659":level==7?"799CB8":"736577");
         var ground=new DioramaMesh();
         Vector3[] input=new Vector3[3],polygon=new Vector3[4],cut=new Vector3[2];
@@ -148,7 +148,10 @@ internal sealed partial class DiscoveryTrail : ExpeditionMap
             return P(SurfaceEdge(p+P(step,0))-SurfaceEdge(p-P(step,0)),
                 SurfaceEdge(p+P(0,step))-SurfaceEdge(p-P(0,step))).normalized;
         }
-        Color Top(Vector3 p)=>level==6 ? RiverSoil(p) : soil;
+        // A cool edge separates the walking surface from the basin below.
+        Color shoulder=Ink(level==7?"92BCD6":"977F9F");
+        Color Top(Vector3 p)=>level==6 ? RiverSoil(p) :
+            Color.Lerp(shoulder,soil,Mathf.SmoothStep(0,1,-SurfaceEdge(p)/.8f));
         void Triangle(Vector3 a,float da,Vector3 b,float db,Vector3 c,float dc)
         {
             input[0]=a;input[1]=b;input[2]=c;d[0]=da;d[1]=db;d[2]=dc;
@@ -253,7 +256,8 @@ internal sealed partial class DiscoveryTrail : ExpeditionMap
             }
             else MoonGarden(foot,size,i);
         }
-        landscape.Finish(snow?"Snowdrifts":"Cave gravel",material,root);
+        landscape.Finish(snow?"Snowdrifts":"Cave gravel",Resources.Load<Material>("BiomeGround") ?? material,root)
+            .GetComponent<MeshRenderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         scenery.Disc(V(0,-1.53f,12),V(150,.12f,150),low,64);
     }
     int Find(int s)=> level==6 && s>0 ? ((PartsMask&2)!=0?2:(PartsMask&4)!=0?1:chosen) : Mathf.Clamp(s,0,2);

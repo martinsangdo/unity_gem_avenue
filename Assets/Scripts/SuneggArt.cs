@@ -11,10 +11,12 @@ internal static class SuneggArt
     internal sealed class RunnerAvatar
     {
         readonly Transform[] arms = new Transform[2], legs = new Transform[2];
-        readonly Transform body, scarf, cap;
+        readonly Transform body, scarf, cap, head, eyes;
+        readonly Transform[] boots=new Transform[2];
+        static readonly Vector3 Neck=V(0,1.42f,0);
         readonly CourierClothes[] clothes=new CourierClothes[3];
         int worn;
-        float stride;
+        float stride, drive;
 
         public void Wear(int outfit)
         {
@@ -38,42 +40,46 @@ internal static class SuneggArt
             m.SoftBox(V(0,1.18f,-.32f),V(.48f,.166f,.086f),Sand,.042f);
             m.Oval(V(0,1.18f,-.363f),V(.048f,.057f,.014f),Gold);
             m.Disc(V(0,1.43f,0),V(.128f,.128f,.126f),skin,16);
+            var face=new DioramaMesh();
+            var gaze=new DioramaMesh();
             // A broad cheek line and short chin leave room above the scarf for a smile.
-            m.Profile(skin,32,
+            face.Profile(skin,32,
                 (1.434f,.09f,.11f,.05f),(1.465f,.197f,.19f,.065f),
                 (1.516f,.297f,.268f,.065f),(1.584f,.372f,.322f,.049f),
                 (1.665f,.416f,.363f,.027f),(1.75f,.424f,.383f,.017f),
                 (1.858f,.412f,.377f,.013f),(1.975f,.381f,.337f,0),
                 (2.053f,.312f,.276f,0),(2.115f,.176f,.151f,0));
-            m.Oval(V(0,1.99f,-.027f),V(.448f,.215f,.394f),hair,0,24);
+            face.Oval(V(0,1.99f,-.027f),V(.448f,.215f,.394f),hair,0,24);
             for(int i=-3;i<=3;i++)
             {
                 float edge=i*i/9f;
-                m.Oval(V(i*.105f,1.847f,-.281f+.126f*edge),
+                face.Oval(V(i*.105f,1.847f,-.281f+.126f*edge),
                     V(.144f,.281f-.053f*edge,.153f),hair,i*6,16);
             }
-            m.Oval(V(-.151f,1.969f,.301f),V(.207f,.097f,.089f),hair,21,18);
-            m.Oval(V(.177f,1.981f,.29f),V(.156f,.095f,.086f),hair,-26,18);
+            face.Oval(V(-.151f,1.969f,.301f),V(.207f,.097f,.089f),hair,21,18);
+            face.Oval(V(.177f,1.981f,.29f),V(.156f,.095f,.086f),hair,-26,18);
             for(int side=-1;side<=1;side+=2)
             {
-                m.Oval(V(side*.41f,1.707f,.012f),V(.085f,.103f,.079f),skin);
-                m.Oval(V(side*.37f,1.9f,.145f),V(.069f,.139f,.07f),hair,side*14);
-                var eye=V(side*.161f,1.77f,.363f);
-                m.Oval(eye,V(.077f,.098f,.043f),InkBlack,0,18);
-                m.Oval(eye+V(-.018f,.033f,.037f),Vector3.one*.024f,White,0,10);
-                m.Oval(eye+V(.023f,-.021f,.038f),Vector3.one*.01f,White,0,8);
-                m.Oval(V(side*.245f,1.661f,.309f),V(.067f,.033f,.035f),Ink("F48679"));
+                face.Oval(V(side*.41f,1.707f,.012f),V(.085f,.103f,.079f),skin);
+                face.Oval(V(side*.37f,1.9f,.145f),V(.069f,.139f,.07f),hair,side*14);
+                face.Beam(V(side*.107f,1.897f,.373f),V(side*.222f,1.883f,.329f),.019f,hair,7);
+                face.Oval(V(side*.45f,1.709f,.065f),V(.036f,.055f,.027f),Ink("BC674D"),0,9);
+                var eye=V(side*.161f,0,.363f);
+                gaze.Oval(eye,V(.077f,.098f,.043f),InkBlack,0,18);
+                gaze.Oval(eye+V(-.018f,.033f,.037f),Vector3.one*.024f,White,0,10);
+                gaze.Oval(eye+V(.023f,-.021f,.038f),Vector3.one*.01f,White,0,8);
+                face.Oval(V(side*.245f,1.661f,.309f),V(.067f,.033f,.035f),Ink("F48679"));
                 Vector3 previous=V(0,1.572f,.37f);
                 for(int i=1;i<=4;i++)
                 {
                     float t=i*.25f;
                     var next=V(side*.093f*t,1.572f+.044f*t*t,.37f+.009f*t*t);
-                    m.Beam(previous,next,.014f,InkBlack);
+                    face.Beam(previous,next,.014f,InkBlack);
                     previous=next;
                 }
-                m.Oval(previous,Vector3.one*.014f,InkBlack,0,8);
+                face.Oval(previous,Vector3.one*.014f,InkBlack,0,8);
             }
-            m.Oval(V(0,1.671f,.389f),V(.04f,.031f,.026f),Ink("D68958"));
+            face.Oval(V(0,1.671f,.389f),V(.04f,.031f,.026f),Ink("D68958"));
             // Hide the cap beneath full replacement hats, keeping the antenna outfit compatible.
             var hat=new DioramaMesh();
             hat.Profile(Teal,32,(2.013f,.442f,.416f,0),(2.07f,.471f,.436f,0),
@@ -84,6 +90,20 @@ internal static class SuneggArt
             hat.Oval(V(0,2.03f,.294f),V(.423f,.047f,.291f),Fir,0,24);
             hat.Oval(V(0,2.14f,.419f),V(.083f,.092f,.029f),Gold,0,16);
             hat.Oval(V(0,2.135f,.447f),V(.045f,.056f,.012f),Cream);
+            // A cream wing on each cap panel reads from above and behind the courier.
+            for(int side=-1;side<=1;side+=2)
+            {
+                for(int j=0;j<3;j++)
+                {
+                    var from=V(side*(.456f-.01f*j),2.104f+.038f*j,.044f);
+                    var to=V(side*(.438f-.024f*j),from.y+.009f+j*.026f,-.092f-j*.042f);
+                    hat.Beam(from,to,.024f,Cream,8);
+                }
+                hat.Oval(V(side*.465f,2.147f,.067f),V(.035f,.066f,.054f),Gold,0,10);
+                m.Beam(V(side*.097f,.916f,.224f),V(side*.242f,1.001f,.161f),.022f,Teal,7);
+            }
+            hat.Beam(V(-.22f,2.048f,-.389f),V(.22f,2.048f,-.389f),.032f,Fir,10);
+            hat.SoftBox(V(0,2.048f,-.422f),V(.115f,.081f,.041f),Gold,.014f);
             m.Oval(V(0,1.343f,0),V(.356f,.109f,.252f),Red,0,18);
             m.Oval(V(-.226f,1.326f,-.166f),V(.098f,.081f,.092f),Red);
             m.Disc(V(0,.787f,0),V(.355f,.039f,.237f),Bark,20);
@@ -94,11 +114,18 @@ internal static class SuneggArt
                 m.Beam(V(side*.227f,1.276f,.126f),V(side*.176f,.84f,.194f),.036f,Wood);
             }
             body = m.Finish("Egg courier", mat, parent);
-            cap=hat.Finish("Courier cap",mat,body);
+            head=face.Finish("Courier head",mat,body);
+            eyes=gaze.Finish("Courier eyes",mat,head);
+            eyes.localPosition=V(0,1.77f,0);
+            eyes.GetComponent<MeshRenderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            cap=hat.Finish("Courier cap",mat,head);
             var ribbon=new DioramaMesh();
-            ribbon.Oval(V(-.049f,-.169f,0),V(.081f,.214f,.033f),Red,-14);
+            ribbon.Profile(Red,10,(-.59f,.09f,.018f,-.07f),(-.47f,.094f,.031f,-.045f),
+                (-.29f,.081f,.035f,.02f),(-.12f,.088f,.036f,0),(0,.053f,.03f,0));
+            ribbon.Profile(Gold,10,(-.53f,.095f,.03f,-.06f),(-.49f,.097f,.033f,-.051f));
             ribbon.Oval(V(-.147f,-.122f,0),V(.062f,.185f,.029f),Ink("CA3842"),-44);
             scarf=ribbon.Finish("Scarf tails",mat,body);
+            scarf.GetComponent<MeshRenderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             scarf.localPosition=V(-.24f,1.326f,-.195f);
             for (int i=0; i<2; i++)
             {
@@ -115,16 +142,34 @@ internal static class SuneggArt
                 var leg = new DioramaMesh();
                 leg.Profile(denim,16,(-.53f,.123f,.147f,0),(-.42f,.149f,.16f,0),
                     (-.14f,.159f,.177f,0),(-.05f,.161f,.176f,0),(.098f,.125f,.146f,0));
-                leg.Profile(Cream,20,(-.67f,.157f,.232f,.068f),(-.626f,.17f,.25f,.074f),
-                    (-.57f,.166f,.244f,.072f),(-.524f,.153f,.196f,.033f),(-.48f,.138f,.157f,0));
-                leg.Oval(V(0,-.499f,0),V(.162f,.046f,.185f),Copper,0,16);
-                leg.Profile(InkBlack,20,(-.702f,.131f,.206f,.072f),(-.69f,.164f,.242f,.072f),
-                    (-.672f,.17f,.249f,.072f),(-.653f,.158f,.237f,.072f));
+
+                // Separate soles keep the planted boot flat as the shin swings over it.
+                var boot=new DioramaMesh();
+                boot.Profile(Cream,18,(.032f,.157f,.232f,.068f),(.076f,.17f,.25f,.074f),
+                    (.132f,.166f,.244f,.072f),(.178f,.153f,.196f,.033f),(.222f,.138f,.157f,0));
+                boot.Oval(V(0,.203f,0),V(.162f,.046f,.185f),Copper,0,14);
+                boot.Profile(InkBlack,18,(0,.131f,.206f,.072f),(.012f,.164f,.242f,.072f),
+                    (.03f,.17f,.249f,.072f),(.049f,.158f,.237f,.072f));
+                boot.Beam(V(-.087f,.163f,.238f),V(0,.184f,.226f),.017f,Teal,7);
+                boot.Beam(V(0,.184f,.226f),V(.087f,.163f,.238f),.017f,Teal,7);
+                boots[i]=boot.Finish("Courier boot",mat,parent);
+                boots[i].GetComponent<MeshRenderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                 legs[i] = leg.Finish(side<0?"Left leg":"Right leg",mat,body);
                 legs[i].localPosition=V(side*.175f,.72f,0);
             }
-            for(int i=0;i<clothes.Length;i++) clothes[i]=new CourierClothes(i+1,mat,body,legs);
+            for(int i=0;i<clothes.Length;i++) clothes[i]=new CourierClothes(i+1,mat,body,legs,head);
             Wear(0);
+            Animate(0,0,false,.144f);
+        }
+
+        // Widen the grip for larger eggs without changing their pickup or collision size.
+        public void HoldEgg(Transform egg)
+        {
+            float size=Mathf.InverseLerp(1,1.51f,egg.localScale.x);
+            float angle=4+24*size;
+            arms[0].localRotation=Quaternion.Euler(-62,-angle,0);
+            arms[1].localRotation=Quaternion.Euler(-62,angle,0);
+            egg.SetPositionAndRotation(body.TransformPoint(V(0,1.09f-.13f*size,.62f+.16f*size)),body.rotation);
         }
 
         public void Hold(Transform item)
@@ -132,20 +177,42 @@ internal static class SuneggArt
             item.SetPositionAndRotation(body.TransformPoint(V(0,1.16f,.56f)),body.rotation);
         }
 
-        public void Animate(float distance, float effort, bool carrying)
+        public void Animate(float distance, float effort, bool carrying, float floor)
         {
-            stride = Mathf.Repeat(stride + distance*2.65f, 2*Mathf.PI);
-            if(worn>0) clothes[worn-1].Animate(effort,stride);
-            float swing = Mathf.Sin(stride)*effort;
-            scarf.localRotation=Quaternion.Euler(28+46*effort+8*Mathf.Sin(2*stride)*effort,0,-8+9*swing);
-            body.localRotation=Quaternion.Euler(carrying?0:3*effort,carrying?0:4*swing,-1.5f*swing);
-            for (int i=0; i<2; i++)
+            // A full cycle covers four half-strides. Scale reach with stick deflection.
+            float reach=Mathf.Lerp(.215f,.37f,effort);
+            if(distance<1) stride=Mathf.Repeat(stride+distance/(4*reach),1);
+            drive=Mathf.MoveTowards(drive,Mathf.Clamp01(effort*3),Time.deltaTime*12);
+            float phase=stride*Mathf.PI*2;
+            float swing=Mathf.Cos(phase)*drive;
+            float lift=Mathf.Sin(phase);
+            float clock=Time.time;
+            float breath=Mathf.Sin(clock*2.9f);
+            float idle=(1-drive)*Mathf.Sin(clock*1.52f);
+            if(worn>0) clothes[worn-1].Animate(effort,phase);
+            AnimalArt.Blink(eyes,clock+1.1f,3.85f);
+            head.localRotation=Quaternion.Euler((carrying?4:-2)+2*breath-3*effort,12*idle-3*swing,3*idle);
+            head.localPosition=Neck-head.localRotation*Neck;
+            scarf.localRotation=Quaternion.Euler(32+46*effort+7*breath+9*lift*drive,12*swing,-18+6*idle);
+            body.localRotation=Quaternion.Euler(carrying?-3:5*effort,carrying?0:5*swing,-2*idle-2*lift*drive);
+            body.localPosition=V(.024f*idle,floor+.014f*breath*(1-drive)+.058f*lift*lift*effort,0);
+            for(int i=0;i<2;i++)
             {
-                float side = i==0 ? -1 : 1;
-                arms[i].localRotation = carrying ? Quaternion.Euler(-70,-side*18,0) : Quaternion.Euler(side*38*swing,0,side*3);
-                legs[i].localRotation = Quaternion.Euler(-side*34*swing,0,0);
+                float side=i==0?-1:1;
+                arms[i].localRotation=carrying ? Quaternion.Euler(-70,-side*18,0) :
+                    Quaternion.Euler(-side*38*swing+4*breath,0,side*(5+3*effort));
+                float cycle=Mathf.Repeat(stride+i*.5f,1);
+                float flight=Mathf.Clamp01(2*cycle-1);
+                float z=cycle<.5f ? reach*(1-4*cycle) : Mathf.SmoothStep(-reach,reach,flight);
+                float airborne=Mathf.Sin(flight*Mathf.PI)*drive;
+                var sole=V(side*.175f,floor+airborne*(.09f+.11f*effort),z*drive);
+                boots[i].localPosition=sole;
+                boots[i].localRotation=Quaternion.Euler(airborne*(24-42*flight),0,0);
+                var ankle=sole+boots[i].localRotation*V(0,.19f,0);
+                var shin=Quaternion.Inverse(body.localRotation)*(ankle-body.localPosition)-legs[i].localPosition;
+                legs[i].localRotation=Quaternion.FromToRotation(Vector3.down,shin);
+                legs[i].localScale=V(1,shin.magnitude/.53f,1);
             }
-            body.localPosition = Vector3.up*(.12f + Mathf.Abs(swing)*.065f);
         }
     }
 
@@ -194,7 +261,13 @@ internal static class SuneggArt
                 wing.Rings(feather,V(.081f,.299f-.021f*j,.103f),StrawY,StrawR,12,
                     shade,Quaternion.Euler(59-j*9,0,s*13));
             }
-            wing.Oval(V(s*.186f,-.101f,.025f),V(.057f,.114f,.163f),bib,s*11);
+            // Pale tips across the folded wing open into a fan during Coral's warning.
+            for(int row=0;row<3;row++)
+            {
+                var tip=V(s*.195f,-.124f-row*.047f,.064f-row*.132f);
+                wing.Rings(tip,V(.057f,.158f,.069f),StrawY,StrawR,9,
+                    row==0?Cream:bib,Quaternion.Euler(37+row*11,0,s*12));
+            }
             var shoulder=wing.Finish("Layered wing",mat,torso);
             wings[(s+1)/2]=shoulder;
             shoulder.localPosition=V(s*.333f,1.036f,-.008f);
@@ -224,7 +297,10 @@ internal static class SuneggArt
                 var normal=Vector3.Cross(Vector3.right,tangent).normalized;
                 float width=row==0 || row==16?0:.06f*(1-t)+.104f*Mathf.Sin(t*Mathf.PI);
                 var point=Curve(t)-V(0,.84f,-.44f)+width*(Vector3.right*Mathf.Cos(a)+normal*(.58f*Mathf.Sin(a)));
-                return (point,Color.Lerp(tint,Teal,t*t*.69f));
+                var shade=Color.Lerp(tint,Teal,t*t*.69f);
+                if(row>=14) shade=Color.Lerp(shade,bib,.8f);
+                else if(row==12) shade=Color.Lerp(shade,InkBlack,.44f);
+                return (point,shade);
             });
         }
         var plumes=tail.Finish("Tail fan",mat,torso);
@@ -244,7 +320,9 @@ internal static class SuneggArt
         Color down=tier==0 ? new[]{Gold,Red,Lime,Orange}[slot%4] : tint;
         body.Oval(V(0,.367f,.045f),V(.34f,.259f,.312f),down,0,18);
         body.Oval(V(0,.329f,-.17f),V(.224f,.168f,.132f),Cream);
-        body.Oval(V(0,.43f,.307f),V(.128f,.108f,.147f),Color.Lerp(down,Cream,.42f));
+        for(int quill=-1;quill<=1;quill++)
+            body.Rings(V(.076f*quill,.446f,.314f),V(.065f,.175f,.08f),StrawY,StrawR,9,
+                quill==0?Cream:Color.Lerp(down,Cream,.32f),Quaternion.Euler(43,0,-24*quill));
         var bird=body.Finish("Pocket chick",mat,parent);
         var wings=new Transform[2];
         var feet=new Transform[2];
@@ -260,7 +338,9 @@ internal static class SuneggArt
             head.Oval(V(s*.227f,.024f,-.296f),V(.066f,.034f,.037f),Ink("FF887D"),s*8);
             var wing=new DioramaMesh();
             wing.Oval(V(s*.036f,-.056f,.053f),V(.094f,.121f,.166f),Cream,s*22);
-            wing.Oval(V(s*.05f,-.089f,.148f),V(.069f,.068f,.108f),Color.Lerp(down,Cream,.68f));
+            for(int j=0;j<3;j++)
+                wing.Oval(V(s*.108f,-.097f+.039f*j,.044f+j*.067f),V(.047f,.061f,.085f),
+                    Color.Lerp(down,Cream,.27f*j),s*18,8);
             wings[i]=wing.Finish("Downy wing",mat,bird);
             wings[i].localPosition=V(s*.29f,.446f,.015f);
             var foot=new DioramaMesh();
@@ -524,36 +604,71 @@ internal static class SuneggArt
             m.Oval(ray*1.5f+Vector3.up*.144f,V(.067f,.029f,.067f),Gold,0,8);
         }
         Vector3 tower=V(-.94f,0,2.13f);
-        m.Rings(tower,Vector3.one,new[]{0f,.22f,1.51f},new[]{.73f,.69f,.54f},16,Cream);
-        m.Disc(tower+V(0,.11f,0),V(.75f,.11f,.75f),Bark,16);
-        m.SoftBox(tower+V(0,.46f,-.635f),V(.43f,.85f,.18f),Wood,.085f);
-        m.Oval(tower+V(0,.85f,-.62f),V(.215f,.19f,.102f),Wood);
-        m.Oval(tower+V(.12f,.49f,-.726f),V(.044f,.044f,.044f),Gold);
-        m.Disc(tower+V(0,1.48f,0),V(.798f,.062f,.798f),Copper,20);
-        m.Rings(tower,Vector3.one,new[]{1.52f,1.59f,1.68f,1.87f,2.09f,2.29f,2.37f},new[]{.74f,.86f,.82f,.61f,.38f,.14f,0f},32,Red);
-        for(int i=0;i<16;i++)
+        // Keep the original footprint, but lift the crown above the display pets.
+        m.Rings(tower,Vector3.one,new[]{0f,.24f,1.63f,1.91f},new[]{.73f,.72f,.59f,.66f},24,Cream);
+        m.Disc(tower+V(0,.13f,0),V(.76f,.13f,.76f),Bark,20);
+        m.Disc(tower+V(0,.29f,0),V(.747f,.05f,.747f),Teal,20);
+        m.SoftBox(tower+V(0,.54f,-.658f),V(.48f,.92f,.18f),Wood,.085f);
+        m.Oval(tower+V(0,.99f,-.64f),V(.24f,.21f,.11f),Wood);
+        m.Oval(tower+V(.13f,.54f,-.756f),Vector3.one*.048f,Gold,0,8);
+        for(int i=0;i<4;i++)
         {
-            float a=i*Mathf.PI/8;
+            float a=i*Mathf.PI/2;
             var ray=V(Mathf.Cos(a),0,Mathf.Sin(a));
-            m.Oval(tower+ray*.795f+Vector3.up*1.56f,V(.17f,.108f,.17f),i%2==0?Red:Ink("F6704A"),0,9);
-            if(i%4!=0 || i==12) continue;
-            var pane=tower+ray*.595f+Vector3.up*.92f;
-            m.Oval(pane,Vector3.one*.214f,Teal);
-            m.Oval(pane+ray*.081f,Vector3.one*.17f,Gold);
-            m.Beam(pane+ray*.243f-Vector3.up*.153f,pane+ray*.243f+Vector3.up*.153f,.023f,Fir,6);
+            var across=Vector3.Cross(Vector3.up,ray);
+            var beam=tower+(ray+across).normalized*.64f;
+            m.Beam(beam+Vector3.up*.29f,beam+Vector3.up*1.87f,.063f,Wood,6);
+            if(i==3) continue;
+            var pane=tower+ray*.628f+Vector3.up*1.01f;
+            m.Oval(pane,Vector3.one*.244f,Teal,0,11);
+            m.Oval(pane+ray*.074f,Vector3.one*.197f,Gold,0,11);
+            var cross=pane+ray*.261f;
+            m.Beam(cross-Vector3.up*.18f,cross+Vector3.up*.18f,.025f,Fir,6);
+            m.Beam(cross-across*.18f,cross+across*.18f,.025f,Fir,6);
+            m.Beam(pane+ray*.12f-Vector3.up*.236f-across*.31f,
+                pane+ray*.12f-Vector3.up*.236f+across*.31f,.065f,Copper,7);
         }
-        m.Oval(tower+V(0,2.36f,0),V(.119f,.141f,.119f),Gold);
+        m.Disc(tower+V(0,1.81f,0),V(.84f,.09f,.84f),Copper,24);
+        m.Disc(tower+V(0,1.91f,0),V(.949f,.044f,.949f),Sand,24);
+        m.Rings(tower,Vector3.one,new[]{1.94f,2.04f,2.37f,2.65f,2.87f},
+            new[]{.99f,1.04f,.78f,.48f,.082f},24,Ink("C73834"));
+        // Overlapping scalloped courses follow the pitch, leaving the pennant above.
+        for(int row=0;row<3;row++)
+        {
+            float bottom=1.94f+.29f*row;
+            float radius=1.07f-.272f*row;
+            m.Sculpt(48,5,(ring,a)=>{
+                float flute=Mathf.Cos(a*12+Mathf.PI*row);
+                float r=ring switch {0=>0,1=>radius+.049f*flute,2=>radius-.017f,3=>radius-.31f,_=>0};
+                float y=bottom+(ring switch {0=>0,1=>-.052f*flute,2=>.088f,3=>.36f,_=>.36f});
+                return (tower+V(r*Mathf.Cos(a),y,r*Mathf.Sin(a)),Color.Lerp(Red,Orange,.13f+.115f*flute+.052f*row));
+            });
+        }
+        m.Oval(tower+V(0,2.92f,0),V(.161f,.174f,.161f),Gold,0,10);
+        // Face the starting camera. The existing local-Z spin still drives all four sails.
+        var axis=Quaternion.Euler(0,38,0);
+        var hub=tower+Vector3.up*2.03f;
+        m.Beam(hub,hub+axis*Vector3.back*1.23f,.106f,Bark,10);
         m.Finish("Hatchery mill",mat,parent);
         var sails=new DioramaMesh();
         for(int i=0;i<4;i++)
         {
             Quaternion q=Quaternion.Euler(0,0,20+90*i);
-            sails.Beam(Vector3.zero,q*V(0,.88f,0),.045f,Wood);
-            sails.Oval(q*V(.10f,.62f,-.05f),V(.14f,.31f,.066f),White,20+90*i);
+            sails.Beam(Vector3.zero,q*V(0,1.37f,0),.048f,Wood,7);
+            // Slim, solid panels keep the cream canvas readable from both sides of the deck.
+            for(int panel=0;panel<4;panel++)
+            {
+                float width=.236f+.058f*panel;
+                var center=q*V(width*.5f,.478f+.245f*panel,-.025f);
+                sails.Block(center,V(width,.237f,.06f),panel==3?Teal:White,q);
+                sails.Beam(q*V(0,.59f+.245f*panel,-.055f),q*V(width,.59f+.245f*panel,-.055f),.019f,Sand,5);
+            }
         }
-        sails.Oval(Vector3.zero,V(.13f,.13f,.12f),Gold);
+        sails.Oval(Vector3.zero,V(.226f,.226f,.121f),Copper,0,11);
+        sails.Oval(Vector3.back*.094f,V(.166f,.166f,.107f),Gold,0,11);
         var blades=sails.Finish("Windmill sails",mat,parent);
-        blades.localPosition=tower+V(0,1.53f,-.92f);
+        blades.localPosition=hub+axis*Vector3.back*1.23f;
+        blades.localRotation=axis;
         return blades;
     }
 

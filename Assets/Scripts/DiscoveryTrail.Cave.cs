@@ -23,9 +23,11 @@ internal sealed partial class DiscoveryTrail
         {
             for(int i=0;i<5;i++)
             {
-                float beat=29+26*Mathf.Sin((16+i)*t+i*2);
-                wings[i*2].localRotation=Quaternion.Euler(0,0,-beat);
-                wings[i*2+1].localRotation=Quaternion.Euler(0,0,beat);
+                float phase=(16+i)*t+i*2;
+                float beat=24+37*Mathf.Sin(phase);
+                float sweep=14*Mathf.Cos(phase);
+                wings[i*2].localRotation=Quaternion.Euler(0,-sweep,-beat);
+                wings[i*2+1].localRotation=Quaternion.Euler(0,sweep,beat);
             }
         }
     }
@@ -45,7 +47,9 @@ internal sealed partial class DiscoveryTrail
                 var wing=new DioramaMesh();
                 wing.Oval(V(s*.143f,0,.054f),V(.172f,.033f,.105f),Ink("FFF5AB"));
                 wing.Oval(V(s*.112f,0,-.062f),V(.11f,.032f,.087f),Ink("FBAE71"));
-                wing.Oval(V(s*.21f,0,.083f),V(.049f,.041f,.043f),Ink("F6A474"),0,8);
+                wing.Oval(V(s*.21f,0,.083f),V(.056f,.041f,.049f),Ink("AC5682"),0,8);
+                wing.Oval(V(s*.208f,0,.082f),V(.029f,.049f,.026f),Ink("FFF9CC"),0,8);
+                wing.Oval(V(s*.154f,0,-.166f),V(.035f,.023f,.128f),Ink("FFC879"),0,8);
                 var joint=wing.Finish("Moon wing",material,swarm);
                 pose.wings[2*i+(s+1)/2]=joint;
                 joint.localPosition=p;
@@ -81,6 +85,7 @@ internal sealed partial class DiscoveryTrail
             scenery.Oval(dot,V(.103f,.03f,.092f),i%2==0?Ink("EEC7AC"):Ink("E1BDE6"),0,9);
         }
         Arch(scenery,P(0,-2.9f),3.55f,5.35f,.49f,Ink("877F96"));
+        MoonOrgan(stage);
         for(int i=0;i<20;i++)
         {
             float a=i*.31f+.061f*Mathf.Sin(i*4.7f);
@@ -110,7 +115,9 @@ internal sealed partial class DiscoveryTrail
                 StorybookPlants.Blossom(scenery,crown+Vector3.up*.37f,.5f,a,Ink("EFB8ED"));
             }
         }
-        scenery.Disc(V(-10,.035f,13.45f),V(2.0f,.08f,.7f),Ink("75B5C6"));
+        var pool=new DioramaMesh();
+        pool.Disc(V(-10,.035f,13.45f),V(2.0f,.08f,.7f),Ink("75B5C6"));
+        pool.Finish("Moonlit spring",Resources.Load<Material>("FreshWater"),root);
         var water=new DioramaMesh();
         Loop(water,Vector3.zero,.7f,.06f,Ink("B7F1F1"),true);
         ripples=water.Finish("Drip rings",material,root);ripples.position=V(-10,.14f,13.45f);
@@ -179,6 +186,14 @@ internal sealed partial class DiscoveryTrail
         });
         for(int s=-1;s<=1;s+=2)
         {
+            // A pale stripe frames the sequential warning spots without covering them.
+            for(int j=0;j<4;j++)
+            {
+                float z=.49f-j*.31f;
+                float y=.4f+.37f*Mathf.Sqrt(1-.52f*.52f-z*z/(.93f*.93f));
+                critter.Oval(V(s*.26f,y,z),V(.069f,.04f,.171f),Ink("80CEB8"),-s*27,9);
+            }
+            critter.Oval(V(s*.127f,.501f,1.198f),V(.033f,.022f,.019f),Ink("26565A"),0,8);
             critter.Oval(V(s*.306f,.65f,1),V(.127f,.116f,.114f),Ink("F6D56E"));
             AnimalArt.Eye(critter,V(s*.34f,.669f,1.081f),V(s*.5f,0,1),.077f);
             critter.Oval(V(s*.413f,.511f,1),V(.073f,.043f,.041f),Ink("FFAB80"));
@@ -225,6 +240,43 @@ internal sealed partial class DiscoveryTrail
         instruments.playOnAwake=false;
         notes=new[]{Resources.Load<AudioClip>("Sounds/CaveDrum"),Resources.Load<AudioClip>("Sounds/CaveFlute"),Resources.Load<AudioClip>("Sounds/CaveChime")};
     }
+    void MoonOrgan(Vector3 stage)
+    {
+        // Twin pipe fans flank the arch, leaving the three instrument positions open.
+        Color brass=Ink("F5C678"),patina=Ink("497F93"),dark=Ink("453759");
+        for(int side=-1;side<=1;side+=2)
+        {
+            for(int i=0;i<5;i++)
+            {
+                var basePoint=stage+V(side*(2.37f+.264f*i),0,-1.04f+.11f*i);
+                float height=1.14f+.46f*i;
+                var lip=basePoint+Vector3.up*height;
+                scenery.Rings(basePoint,Vector3.one,new[]{-.22f,.37f,height-.24f,height},
+                    new[]{.172f,.125f,.108f,.168f},10,patina);
+                scenery.Disc(lip,V(.186f,.054f,.186f),brass,10);
+                scenery.Disc(lip+Vector3.up*.055f,V(.121f,.01f,.121f),dark,10);
+                scenery.Disc(lip-Vector3.up*.31f,V(.143f,.058f,.143f),brass,10);
+                scenery.Oval(lip+V(0,-.52f,.108f),V(.071f,.114f,.025f),dark,0,8);
+            }
+            var pillar=stage+V(side*3.21f,.31f,-.74f);
+            scenery.Rings(pillar,Vector3.one,new[]{-.48f,-.12f,.16f,.25f},
+                new[]{.76f,.69f,.62f,.72f},12,dark);
+            scenery.Disc(pillar+Vector3.up*.254f,V(.724f,.045f,.724f),brass,12);
+        }
+        // A moonflower inlaid into the platform, with the pearl at the arch's crown above it.
+        for(int i=0;i<12;i++)
+        {
+            float a=i*Mathf.PI/6;
+            Vector3 Petal(float t,float bend)=>stage+V(2.55f*t*Mathf.Cos(a+bend),.065f,1.21f*t*Mathf.Sin(a+bend));
+            var inner=Petal(.19f,0);var tip=Petal(1,0);
+            var left=Petal(.63f,-.167f);var right=Petal(.63f,.167f);
+            Color color=i%2==0?Ink("E3AADA"):Ink("B5DCDC");
+            scenery.Face(inner,right,tip,brass,color,color);
+            scenery.Face(inner,tip,left,brass,color,color);
+        }
+        scenery.Disc(stage+Vector3.up*.063f,V(.57f,.017f,.306f),brass,24);
+    }
+
     static void Flower(DioramaMesh m,Vector3 p)
     {
         m.Beam(p,p+Vector3.up*.52f,.055f,Ink("96B39E"));
@@ -269,7 +321,9 @@ internal sealed partial class DiscoveryTrail
         var spin=Quaternion.Euler(0,4*step,rolling?along*360:0);
         salamanderBody.localRotation=spin;
         salamanderBody.localPosition=Vector3.up*(.4f+.156f*tuck)-spin*(Vector3.up*.4f);
-        salamanderTail.localRotation=Quaternion.Euler(8*tuck,-17+18*Mathf.Sin(3*clock),0);
+        // Pull the tail in for the roll and let it counterbalance the return steps.
+        float sway=(1-tuck)*(18*Mathf.Sin(3*clock)-13*step);
+        salamanderTail.localRotation=Quaternion.Euler(8*tuck,-17+sway,0);
         for(int i=0;i<4;i++)
         {
             float stride=(i==0 || i==3)?step:-step;

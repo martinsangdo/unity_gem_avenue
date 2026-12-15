@@ -75,12 +75,14 @@ public sealed class RoosterMotion : MonoBehaviour
             scrape = Mathf.Sin(windupProgress * Mathf.PI * 4);
             torso.localRotation=Quaternion.identity;
             torso.localPosition = new Vector3(0,-.12f-.055f*brace,-.1f);
-            head.localPosition = new Vector3(0, -.13f, .14f);
+            head.localRotation=Quaternion.Euler(6+11*brace,0,0);
+            head.localPosition=pivot-head.localRotation*pivot+new Vector3(0,-.10f,.10f);
+            tail.localRotation=Quaternion.Euler(12+14*brace,4*scrape,0);
         }
         for (int i = 0; i < 2; i++)
         {
             float side=i==0?-1:1;
-            float spread=windingUp?18+24*brace:4+2*breath+running*(34+13*pulse);
+            float spread=windingUp?28+43*brace:4+2*breath+running*(34+13*pulse);
             wings[i].localRotation=Quaternion.Euler(7*drive*pulse,-side*spread*.56f,side*spread);
             float cycle = Mathf.Repeat(phase + .5f * i, 1);
             // During stance the foot travels backward as fast as the body travels forward.

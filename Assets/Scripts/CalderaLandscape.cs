@@ -100,7 +100,7 @@ internal static class CalderaLandscape
         float crest=Mathf.SmoothStep(0,1,Mathf.InverseLerp(13,21,Mathf.Abs(z)));
         ash=Color.Lerp(ash,z>0?Ink("A5BCA1"):Ink("CFA0A1"),crest*.74f);
         Color outer=Color.Lerp(Scoria,Basalt,broad*.68f+grain*.32f);
-        Color surface=Color.Lerp(ash,outer,Mathf.SmoothStep(0,1,Mathf.InverseLerp(-1,3.8f,edge+grain)));
+        Color surface=Color.Lerp(ash,outer,Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,2.6f,edge+grain)));
         // Old lava threads remain down in the basin. Warning orange is reserved on the active trail.
         float flow=Mathf.Abs(Mathf.Abs(z)-(13+1.45f*Mathf.Sin(.19f*x)+1.15f*Mathf.Sin(.39f*x+.7f)));
         if(y< -1.8f) surface=Color.Lerp(surface,Hot,.78f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.30f,1.7f,flow))));

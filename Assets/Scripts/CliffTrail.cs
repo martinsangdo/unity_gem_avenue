@@ -47,7 +47,7 @@ internal sealed class CliffTrail : ExpeditionMap
         WindwardLandscape.Build(land,Terraces);
         land.Finish("Windward alpine strata",Resources.Load<Material>("BiomeGround"),root);
         land=new DioramaMesh();
-        WindwardLandscape.Landmarks(land);
+        WindwardLandscape.Landmarks(land,root);
         for(int i=0;i<Passes.Length;i++)
         {
             float left=Passes[i].x,z=Passes[i].y;
@@ -136,15 +136,7 @@ internal sealed class CliffTrail : ExpeditionMap
             land.Beam(sill,sill+radial*.1f,.16f,Ink("345469"),16);
             land.Oval(sill+radial*.1f+V(0,.071f,0),Vector3.one*.053f,Cream,0,10);
         }
-        land.Beam(scope+V(0,1.58f,0),scope+V(0,2.1f,0),.16f,Dark);
-        var axis=V(1.4f,.73f,0);
-        Vector3 Tube(float t)=>scope+V(-.6f,1.72f,0)+axis*t;
-        land.Beam(Tube(-.08f),Tube(.97f),.24f,Straw,20);
-        land.Beam(Tube(.38f),Tube(1f),.31f,Ochre,20);
-        land.Beam(Tube(.92f),Tube(1.03f),.36f,Straw,24);
-        land.Beam(Tube(.36f),Tube(.43f),.33f,Straw,24);
-        land.Oval(Tube(1.03f),V(.13f,.3f,.3f),Ink("80DCE8"),27,18);
-        land.Oval(Tube(1.07f)+V(-.02f,.14f,0),Vector3.one*.08f,Cream);
+        ObservatoryOptics(land,scope);
         land.Oval(Nest+V(0,.08f,0),V(1.2f,.15f,.94f),Straw,0,22);
         // Shelter stones sit outside the walkable lane, framing safe waiting points.
         foreach(var rock in new[]{V(4.5f,0,2.7f),V(13,0,-2.7f),Stand(4,21.1f),Stand(1.1f,26)})
@@ -243,10 +235,52 @@ internal sealed class CliffTrail : ExpeditionMap
         ShowProgress(0);
     }
 
+    static void ObservatoryOptics(DioramaMesh m,Vector3 scope)
+    {
+        // The approach looks east. Angle the barrel across that view so the
+        // wide objective and narrow eyepiece have separate silhouettes.
+        var teal=Ink("215664");
+        var brass=Ink("E8A74D");
+        var pivot=scope+V(0,2.28f,0);
+        var axis=V(.94f,1.07f,-1.52f);
+        var across=Vector3.Cross(Vector3.up,axis).normalized;
+        Vector3 Tube(float t)=>pivot+axis*t;
+        m.Disc(scope+V(0,1.68f,0),V(.42f,.09f,.42f),teal,16);
+        m.Disc(scope+V(0,1.79f,0),V(.36f,.055f,.36f),brass,16);
+        m.Beam(Tube(-.52f),Tube(-.32f),.143f,teal,12);
+        m.Beam(Tube(-.54f),Tube(-.49f),.18f,Straw,12);
+        m.Beam(Tube(-.34f),Tube(.32f),.226f,brass,16);
+        m.Beam(Tube(.14f),Tube(.55f),.32f,teal,18);
+        m.Beam(Tube(.12f),Tube(.18f),.351f,Straw,18);
+        m.Beam(Tube(.49f),Tube(.60f),.396f,brass,20);
+        m.Beam(Tube(.595f),Tube(.619f),.357f,Dark,20);
+        m.Beam(Tube(.614f),Tube(.63f),.308f,Ink("56B9D6"),20);
+        var up=Vector3.Cross(axis.normalized,across);
+        m.Oval(Tube(.632f)+up*.138f,Vector3.one*.09f,Cream,0,9);
+        for(int side=-1;side<=1;side+=2)
+        {
+            var dir=across*side;
+            m.Beam(scope+dir*.24f+Vector3.up*1.77f,pivot+dir*.306f,.083f,teal,8);
+            m.Beam(pivot+dir*.14f,pivot+dir*.39f,.18f,Dark,12);
+            m.Beam(pivot+dir*.38f,pivot+dir*.425f,.135f,Straw,12);
+        }
+        // Carved uprights separate the portholes and brace a projecting cornice.
+        for(int i=0;i<6;i++)
+        {
+            float a=(i+.5f)*Mathf.PI/3;
+            var outwards=V(Mathf.Cos(a),0,Mathf.Sin(a));
+            var foot=scope+outwards*.775f+Vector3.up*.19f;
+            var cap=scope+outwards*.747f+Vector3.up*.87f;
+            m.Beam(foot,cap,.068f,teal,8);
+            m.Beam(cap-Vector3.up*.16f,cap+outwards*.155f+Vector3.up*.09f,.06f,Ochre,6);
+        }
+        m.Disc(scope+Vector3.up*.94f,V(.945f,.048f,.945f),brass,24);
+    }
+
     Transform BuildRam(Material material,Transform root,int index)
     {
         var m=new DioramaMesh();
-        var wool=Ink("D2A673"); var muzzle=Ink("FFE4BF"); var horn=Ink("B78049");
+        var wool=Ink("D2A673"); var muzzle=Ink("FFE4BF"); var horn=Ink("744438");
         m.Oval(V(-.07f,.71f,0),V(.77f,.42f,.36f),wool);
         m.Oval(V(.38f,.76f,0),V(.41f,.47f,.37f),Ink("887562"));
         m.Oval(V(-.53f,.76f,0),V(.33f,.34f,.32f),Cream);
@@ -264,6 +298,14 @@ internal sealed class CliffTrail : ExpeditionMap
             AnimalArt.Eye(m,V(.877f,1.069f,side*.207f),V(.65f,0,side),.069f);
             m.Oval(V(.887f,.961f,side*.199f),V(.062f,.033f,.03f),Ink("FA9476"));
             m.Oval(V(.48f,1.105f,side*.27f),V(.13f,.078f,.14f),muzzle);
+            // A dark shoulder cape with a scalloped fleece edge frames the horns.
+            for(int tuft=0;tuft<4;tuft++)
+            {
+                var shoulder=V(.14f+tuft*.113f,.87f-.044f*tuft,side*.326f);
+                m.Oval(shoulder,V(.118f,.179f,.09f),Ink("72504B"),0,8);
+                m.Oval(shoulder+V(-.056f,.116f,side*.013f),V(.136f,.146f,.104f),Cream,0,8);
+            }
+            m.Oval(V(.966f,1.021f,side*.116f),V(.068f,.057f,.052f),muzzle,0,8);
             // Continuous tapered spiral with warm bands around the curl.
             m.Sculpt(12,32,(row,a)=>{
                 float t=row/31f,b=(.33f+t*1.62f)*Mathf.PI;
@@ -272,7 +314,7 @@ internal sealed class CliffTrail : ExpeditionMap
                 var center=V(.55f,1.12f,side*(.21f+.16f*t))+radius*radial;
                 float girth=row==0 || row==31?0:(.158f-.127f*t)*(1+.047f*Mathf.Sin(12*Mathf.PI*t));
                 var pt=center+girth*(radial*Mathf.Cos(a)+Vector3.forward*Mathf.Sin(a));
-                return (pt,Color.Lerp(horn,Straw,.22f+.2f*Mathf.Cos(12*Mathf.PI*t)));
+                return (pt,Color.Lerp(horn,Straw,.49f+.34f*Mathf.Cos(12*Mathf.PI*t)));
             });
             for(int leg=-1;leg<=1;leg+=2)
             {
@@ -483,16 +525,19 @@ internal sealed class CliffTrail : ExpeditionMap
             float crouch=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.6f,1.88f,t))*
                 (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(3.1f,3.31f,t)));
             float stride=Mathf.Sin(2*Mathf.PI*run*(charge?4:3));
-            float tilt=-10*crouch;
+            // Dip with each scrape, then spring into the existing charge.
+            float scrape=paw?Mathf.Sin((t-1.6f)*Mathf.PI*4):0;
+            float tilt=(-10-3*scrape)*crouch;
+            rams[i].localScale=V(1+.045f*crouch,1,1+.04f*crouch);
             rams[i].localPosition=target;
             rams[i].localRotation=Quaternion.Euler(0,yaw,tilt);
             for(int k=0;k<4;k++)
             {
                 int front=(k%2)*2-1, side=k<2?-1:1;
                 float step=stride*front*side;
-                if(paw && k==1) step=Mathf.Sin((t-1.6f)*Mathf.PI*4);
+                if(paw && k==1) step=scrape;
                 var joint=ramLegs[i*4+k];
-                joint.localPosition=V(front*.48f,.55f+front*crouch*.085f+.073f*Mathf.Max(0,step),side*.24f);
+                joint.localPosition=V(front*.48f,.55f-front*tilt*.0085f+.073f*Mathf.Max(0,step),side*.24f);
                 joint.localRotation=Quaternion.Euler(0,0,-tilt+step*(charge?36:25));
             }
             if(charge && carrying && (target-pos).sqrMagnitude<1.05f) hit=true;

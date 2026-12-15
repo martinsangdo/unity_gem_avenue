@@ -99,6 +99,15 @@ internal sealed class ExpeditionPursuer
             int side=i*2-1;
             var wing=new DioramaMesh();
             wing.Oval(V(side*.49f,0,0),V(.62f,.11f,.38f),body,side*6);
+            // A row of overlapping coverts forms a species-specific shoulder band.
+            Color bar=heron?Ink("E5FEF3"):drake?Ink("FFAF4B"):Ink("F4D8A1");
+            for(int j=0;j<5;j++)
+            {
+                float x=.26f+.134f*j;
+                float z=.145f-.026f*j;
+                wing.Oval(V(side*x,.086f,z),V(.113f,.053f,.189f),
+                    Color.Lerp(bar,body,.12f*j),-side*19,8);
+            }
             var outer=new DioramaMesh();
             var wrist=V(side*.68f,.05f,0);
             for(int k=0;k<4;k++)
@@ -214,15 +223,17 @@ internal sealed class ExpeditionPursuer
     {
         float phase=clock*(level==3?5f:level==4?6f:7f);
         float beat=Mathf.Sin(phase);
-        float lift=flared?42f+beat*8f:beat*30f;
+        // The eagle rides the wind between bursts of flapping.
+        float glide=level==4 && !flared?Mathf.SmoothStep(0,1,Mathf.Clamp01(Mathf.Cos(clock*1.65f)*2)):0;
+        float lift=flared?42f+beat*8f:Mathf.Lerp(beat*30f,8,glide);
         float sweep=flared?0:9+7*Mathf.Cos(phase);
         // Wrists lag the shoulder on the downstroke, then fold on recovery.
         float flex=flared?-9+beat*4:-14*Mathf.Cos(phase)-5;
         for(int i=0;i<2;i++)
         {
             int side=i*2-1;
-            wings[i].localRotation=Quaternion.Euler(beat*6,side*sweep,side*lift);
-            tips[i].localRotation=Quaternion.Euler(0,side*(flared?3:6-6*beat),side*flex);
+            wings[i].localRotation=Quaternion.Euler(beat*6*(1-glide),side*Mathf.Lerp(sweep,5,glide),side*lift);
+            tips[i].localRotation=Quaternion.Euler(0,side*(flared?3:6-6*beat*(1-glide)),side*Mathf.Lerp(flex,-4,glide));
         }
         tail.localRotation=Quaternion.Euler(-7*Mathf.Cos(phase),level==5?18*Mathf.Sin(phase*.61f):4*beat,0);
     }

@@ -9,6 +9,7 @@ internal sealed partial class DiscoveryTrail
 public sealed partial class EggRaid
 {
     Transform companion,companionPose,companionBow,companionHeart,companionSnack,companionBall;
+    ShoreMotion shoreFriend;
     readonly Vector3[] pawprints=new Vector3[20];
     int pawIndex,companionSpecies=-1,companionAction;
     float companionTime,companionStride;
@@ -22,6 +23,7 @@ public sealed partial class EggRaid
             companion.gameObject.SetActive(false);
             Destroy(companion.gameObject);
             companion=null;
+            shoreFriend=null;
         }
         if(favorite<0) return;
         if(!companion)
@@ -33,7 +35,7 @@ public sealed partial class EggRaid
             if(favorite<4)
                 SuneggArt.Chick(characterMaterial,companionPose,0,favorite,nests[favorite].color);
             else
-                Treasures.Model(favorite-4,true,characterMaterial,companionPose);
+                shoreFriend=Treasures.Model(favorite-4,true,characterMaterial,companionPose).GetComponent<ShoreMotion>();
             companion.localScale=Vector3.one*(favorite<4?1.04f:.89f);
             MakeCompanionProps();
         }
@@ -142,6 +144,7 @@ public sealed partial class EggRaid
         companionStride+=step.magnitude*6;
         companion.position=next;
         companionTime+=dt;
+        if(shoreFriend) shoreFriend.Follow(companionRiding?0:speed,companionStride);
         float t=Mathf.Clamp01(companionTime/1.3f);
         var gaze=speed>.1f && !companionRiding?step:runner.position-next;
         if(t<.97f && speed<.1f) gaze=view.transform.position-next;

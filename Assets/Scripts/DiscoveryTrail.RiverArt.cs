@@ -109,7 +109,7 @@ internal sealed partial class DiscoveryTrail
     Color RiverSoil(Vector3 p)
     {
         float patch=Mathf.PerlinNoise(13+p.x*.31f,6+p.z*.31f);
-        float turf=Mathf.SmoothStep(0,1,(-Edge(p)-.16f+patch*.45f)/1.22f);
+        float turf=Mathf.SmoothStep(0,1,(-Edge(p)-.37f+patch*.45f)/.8f);
         float westernBar=Mathf.Clamp01((p.z-9)*.5f)*Mathf.Clamp01(-p.x-4);
         Color fringe=Color.Lerp(DampSilt,BarGravel,westernBar*.85f+.15f*patch);
         return Color.Lerp(fringe,Color.Lerp(SedgeTurf,DryTurf,patch),turf);
@@ -379,7 +379,13 @@ internal sealed partial class DiscoveryTrail
                 face.Oval(V(s*.173f,.113f,.223f),V(.086f,.08f,.1f),Ink("FFE4AB"));
                 AnimalArt.Eye(face,V(s*.18f,.155f,.279f),V(s*.68f,0,1),.054f);
                 m.Oval(V(s*.26f,.26f,-.07f),V(.16f,.145f,.38f),Ink(young?"E8A346":"794936"),s*10);
-                if(!young)m.Oval(V(s*.35f,.29f,-.14f),V(.09f,.068f,.164f),Ink("3A889B"));
+                if(!young)
+                {
+                    face.Oval(V(s*.21f,.194f,.073f),V(.055f,.041f,.153f),Ink("754636"),0,9);
+                    m.Oval(V(s*.335f,.34f,-.135f),V(.092f,.069f,.21f),Ink("FFEED4"),0,10);
+                    m.Oval(V(s*.344f,.356f,-.14f),V(.09f,.068f,.164f),Ink("387CA0"),0,10);
+                }
+                m.Oval(V(s*.083f,.259f,-.493f),V(.119f,.078f,.221f),plumage,s*17,9);
             }
             var duck=m.Finish(name,material,root);
             var head=face.Finish("Dabbling head",material,duck);
@@ -417,11 +423,28 @@ internal sealed partial class DiscoveryTrail
             heronWings[i].localPosition=V(s*.21f,.937f,-.027f);
         }
         var foam=new DioramaMesh();
-        for(int s=-1;s<=1;s+=2)
-        for(int j=0;j<3;j++)
+        // Curl two tapering foam crests behind each paddle, following the existing wake pulse.
+        Color froth=Ink("E3FFF1"),wash=Ink("80CBCD");
+        for(int side=-1;side<=1;side+=2)
+        for(int band=0;band<2;band++)
         {
-            Vector3 a=V(s*(.74f+j*.26f),0,-.47f-j*.61f),b=V(s*(1.08f+j*.31f),0,-1.34f-j*.54f);
-            foam.Beam(a,b,.071f-j*.011f,Ink(j==0?"CAD9B8":"A5CDB7"),6);
+            Vector3 Crest(float t,float offset)
+            {
+                float spread=1.18f+.81f*t+.14f*Mathf.Sin(t*Mathf.PI)-.34f*band;
+                return V(side*(spread+offset),.004f*band,-.18f-2.51f*t-band*.66f);
+            }
+            Vector3 last=Crest(0,0),outer=last;
+            for(int j=1;j<=12;j++)
+            {
+                float t=j/12f;
+                var a=Crest(t,0);
+                var b=Crest(t,(.16f-.06f*band)*Mathf.Sin(t*Mathf.PI));
+                var color=Color.Lerp(froth,wash,t);
+                if(j>1) foam.SmoothFace(last,side>0?outer:a,side>0?a:outer,color);
+                if(j<12) foam.SmoothFace(outer,side>0?b:a,side>0?a:b,color);
+                if(j%3==1) foam.Oval(Crest(t,.19f+.043f*Mathf.Sin(j)),V(.047f,.022f,.092f),froth,0,7);
+                last=a;outer=b;
+            }
         }
         wake=foam.Finish("Ferry paddle wake",material,root);
         previousBoat=boat.position;TickPondLife(0,Vector3.zero);
@@ -454,8 +477,12 @@ internal sealed partial class DiscoveryTrail
             mallard.rotation=Quaternion.RotateTowards(mallard.rotation,Quaternion.LookRotation(heading),dt>0?145*dt:180);
         for(int i=0;i<2;i++)
         {
+            // The duckling copies the hen, lifting its bill when the ferry approaches.
             float dip=Mathf.Max(0,Mathf.Sin(clock*1.24f-i*.75f));
-            duckHeads[i].localRotation=Quaternion.Euler(66*dip*dip*dip*dip,12*Mathf.Sin(clock*2+i),0);
+            float dabble=dip*dip*dip*dip*(1-proximity);
+            duckHeads[i].localPosition=V(0,.342f-.143f*dabble,.224f+.04f*dabble);
+            duckHeads[i].localRotation=Quaternion.Euler(79*dabble-15*proximity,
+                12*Mathf.Sin(clock*2+i),i*13*Mathf.Sin(clock*3)*(1-dabble));
         }
         mallard.position=flock+Vector3.up*(.045f*Mathf.Sin(clock*3));
         duckling.position=flock-mallard.forward*.96f+mallard.right*.33f+Vector3.up*(.035f*Mathf.Sin(clock*3-.6f));
@@ -469,7 +496,8 @@ internal sealed partial class DiscoveryTrail
         float spread=Mathf.SmoothStep(0,1,t*9)*Mathf.SmoothStep(0,1,(1-t)*9);
         var tangent=V(5.4f*Mathf.Cos(2*Mathf.PI*t),0,3.05f*Mathf.Cos(Mathf.PI*t));
         var rest=Quaternion.Euler(0,118+7*Mathf.Sin(clock*.71f),0);
-        heron.rotation=Quaternion.Slerp(rest,Quaternion.LookRotation(tangent),spread);
+        float bank=19*Mathf.Sin(2*Mathf.PI*t);
+        heron.rotation=Quaternion.Slerp(rest,Quaternion.LookRotation(tangent)*Quaternion.Euler(0,0,bank),spread);
         for(int i=0;i<2;i++)
         {
             float side=2*i-1;

@@ -21,6 +21,43 @@ internal sealed class MangroveBeaconGrove
         scenery.Beam(V(1.8f,0,-.65f),V(1.8f,3.25f,-.7f),.16f,Wood);
         scenery.Beam(V(1.8f,3.25f,-4.4f),V(1.8f,3.5f,-2.5f),.095f,Wood);
         scenery.Beam(V(1.8f,3.5f,-2.5f),V(1.8f,3.25f,-.7f),.095f,Wood);
+        // The leaf roof is part of the bank mesh. Wrap its front and back edges
+        // with curved rafters, leaving the entire lantern opening unobstructed.
+        var lacquer=Ink("215857");
+        var reed=Ink("C2874A");
+        for(int side=-1;side<=1;side+=2)
+        {
+            Vector3 Eave(float z)=>V(1.8f+side*.615f,3.66f-.062f*z*z,-2.52f+z);
+            for(int bay=-5;bay<5;bay++)
+            {
+                var a=Eave(bay*.426f);var b=Eave((bay+1)*.426f);
+                scenery.Beam(a,b,.081f,lacquer,7);
+                scenery.Beam(a+Vector3.up*.065f,b+Vector3.up*.065f,.034f,Gold,5);
+                scenery.Beam((a+b)*.5f,(a+b)*.5f-V(side*.58f,.116f,0),.044f,reed,5);
+            }
+            float postZ=side<0?-4.55f:-.65f;
+            var post=V(1.8f,0,postZ);
+            scenery.Rings(post,Vector3.one,new[]{-.14f,.12f,.24f,.41f,1.02f,1.14f},
+                new[]{.32f,.32f,.263f,.225f,.219f,.178f},10,lacquer);
+            scenery.Disc(post+Vector3.up*.29f,V(.287f,.052f,.287f),Coral,10);
+            scenery.Disc(post+Vector3.up*1.04f,V(.244f,.047f,.244f),Gold,10);
+            for(int fork=-1;fork<=1;fork+=2)
+            {
+                var heel=post+V(fork*.51f,-.075f,side*.16f);
+                scenery.Beam(heel,post+Vector3.up*.85f,.11f,Wood,7);
+                scenery.Beam(post+Vector3.up*2.27f,Eave(side*1.98f)+V(-.615f*side+.615f*fork,0,0),.091f,reed,7);
+            }
+        }
+        // Fans of sunset-colored petals mark the dock when viewed over the mangroves.
+        var crown=V(1.8f,3.95f,-2.52f);
+        for(int petal=-3;petal<=3;petal++)
+        {
+            var tilt=Quaternion.Euler(petal*23,0,0);
+            scenery.Rings(crown+tilt*V(0,.31f,0),V(.134f,.46f,.179f),
+                new[]{-1f,-.44f,.18f,.57f,1f},new[]{0f,.88f,1f,.66f,0f},
+                8,petal%2==0?Coral:Ivory,tilt);
+        }
+        scenery.Oval(crown,V(.292f,.26f,.322f),Gold,0,10);
         string[] names={"Feather lantern lit","Shell lantern lit","Hatchling lantern lit"};
         for(int i=0;i<3;i++)
         {
@@ -83,6 +120,13 @@ internal sealed class MangroveBeaconGrove
             float z=post*.64f;
             scenery.Beam(hide+V(0,0,z),hide+V(0,1.65f+.17f*(post%2),z),.095f,Wood);
             scenery.Oval(hide+V(0,1.7f,z),V(.42f,.15f,.5f),Ink("82A654"),-12);
+            if(post==3) continue;
+            for(int slat=0;slat<4;slat++)
+            {
+                var basePoint=hide+V(.04f,0,z+.12f+.136f*slat);
+                scenery.Beam(basePoint,basePoint+V(.11f,1.58f,.036f*slat),.068f,
+                    (post+slat)%2==0?reed:Ink("CDB668"),6);
+            }
         }
         scenery.Beam(hide+V(0,.68f,-.2f),hide+V(0,.78f,2.16f),.11f,Wood);
         scenery.Finish("Lantern dock and creek landmarks",material,root);

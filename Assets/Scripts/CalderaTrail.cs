@@ -132,7 +132,9 @@ internal sealed class CalderaTrail : ExpeditionMap
             Vector2[] outline={uv(t0,r0),uv(t1,r0),uv(t1,r1),uv(t0,r1)};
             Vector2 center=uv((t0+t1)*.5f,(r0+r1)*.5f);
             Vector3 crown=Dome(center.x,center.y)+Vector3.up*.045f;
+            // Amber cores fade into cooled slate at the rim of the shell.
             Color scute=Color.Lerp(plate,Ash,.13f+.10f*Mathf.Sin(i*2+band));
+            Color core=band==0?Gold:band==1?Ink("E08046"):Ink("BC7351");
             for(int k=0;k<4;k++)
             {
                 Vector2 a=outline[k],b=outline[(k+1)%4];
@@ -141,7 +143,10 @@ internal sealed class CalderaTrail : ExpeditionMap
                 Vector3 va=Dome(a.x,a.y),vb=Dome(b.x,b.y);
                 Vector3 ia=Dome(innerA.x,innerA.y),ib=Dome(innerB.x,innerB.y);
                 tortoise.Face(va,vb,ia,rim); tortoise.Face(vb,ib,ia,rim);
-                tortoise.SmoothFace(ia,ib,crown,scute,scute,Color.Lerp(scute,Gold,.12f));
+                Vector3 a1=Vector3.Lerp(ia,crown,.58f),b1=Vector3.Lerp(ib,crown,.58f);
+                tortoise.SmoothFace(ia,ib,a1,scute,scute,plate);
+                tortoise.SmoothFace(ib,b1,a1,scute,plate,plate);
+                tortoise.SmoothFace(a1,b1,crown,core,core,Color.Lerp(core,Gold,.42f));
             }
         }
         tortoise.Oval(V(0,.62f,-1.10f),V(.37f,.36f,.57f),hide);
@@ -163,6 +168,8 @@ internal sealed class CalderaTrail : ExpeditionMap
         paw.Oval(Vector3.zero,V(.45f,.34f,.43f),hide);
         for(int toe=-1;toe<=1;toe++)
             paw.Oval(V(toe*.19f,-.16f,-.31f),V(.09f,.095f,.15f),Ink("B7A785"));
+        for(int k=-1;k<=1;k++)
+            paw.Oval(V(k*.20f,.09f,-.386f+.05f*Mathf.Abs(k)),V(.105f,.106f,.058f),Gold,0,8);
         foot=paw.Finish("Stamping foot",material,shell);
         gapSign=TrailSignal.Create("Shockwave gap sign",material,root,Vector3.zero);
         gapSign.Show(true);
@@ -204,7 +211,35 @@ internal sealed class CalderaTrail : ExpeditionMap
             var ledge=at+V(Mathf.Cos(a)*1.24f,1.86f,Mathf.Sin(a)*1.24f);
             m.Oval(ledge,V(.145f,.158f,.145f),j%2==0?shell:Gold,0,10);
         }
-        m.Oval(at+V(0,2.85f,0),V(.24f,.34f,.24f),shell,0,18);
+        // The sunbird crest spreads across the view from either direction.
+        // Both houses carry the egg, while the second has a pair of kiln flues.
+        var bronze=Ink("AD503A");
+        var glaze=Ink("235A64");
+        var crown=at+Vector3.up*2.86f;
+        m.Disc(crown,V(.41f,.09f,.41f),bronze,14);
+        m.Disc(crown+Vector3.up*.09f,V(.37f,.047f,.37f),Gold,14);
+        m.Rings(crown,Vector3.one,new[]{.1f,.18f,.35f,.59f,.81f,.95f,1f},
+            new[]{.13f,.286f,.35f,.323f,.24f,.126f,0f},16,shell);
+        m.Disc(crown+V(0,.36f,0),V(.366f,.045f,.366f),Ember,16);
+        for(int side=-1;side<=1;side+=2)
+        {
+            for(int i=0;i<3;i++)
+            {
+                var root=crown+V(0,.14f,.22f*side);
+                var tip=crown+V(0,1.01f-.34f*i,(1.24f-.105f*i)*side);
+                m.Rings((root+tip)*.5f,V(.105f,(tip-root).magnitude*.5f,.18f),
+                    new[]{-1f,-.43f,.2f,.77f,1f},new[]{.38f,1,.95f,.43f,0},8,
+                    i==0?Gold:i==1?Ember:bronze,Quaternion.FromToRotation(Vector3.up,tip-root));
+            }
+            if(side>0 && x<20) continue;
+            var stack=at+V(side*.81f,0,.68f);
+            float height=side<0?3.22f:2.96f;
+            m.Rings(stack,Vector3.one,new[]{1.89f,2.21f,height-.34f,height-.14f,height},
+                new[]{.32f,.28f,.202f,.25f,.25f},12,bronze);
+            m.Disc(stack+Vector3.up*(height-.19f),V(.278f,.061f,.278f),shell,12);
+            m.Disc(stack+Vector3.up*height,V(.313f,.094f,.313f),glaze,12);
+            m.Disc(stack+Vector3.up*(height+.096f),V(.218f,.012f,.218f),Dark,12);
+        }
         m.SoftBox(at+V(0,.99f,-1.04f),V(.87f,1.01f,.22f),shell,.1f);
         m.Oval(at+V(0,1.44f,-1.04f),V(.44f,.32f,.12f),shell);
         m.Oval(at+V(0,1.16f,-1.14f),V(.33f,.48f,.12f),Dark,0,16);
@@ -216,6 +251,18 @@ internal sealed class CalderaTrail : ExpeditionMap
             m.Oval(ledge+V(side*.08f,0,0),V(.07f,.28f,.28f),Dark);
             m.Oval(ledge+V(side*.12f,.04f,0),V(.055f,.17f,.17f),Cool);
             m.SoftBox(ledge+V(0,-.4f,0),V(.46f,.16f,.89f),shell,.074f);
+            // Rounded shutters and a striped eyebrow frame the side windows.
+            for(int edge=-1;edge<=1;edge+=2)
+            {
+                var shutter=ledge+V(-side*.064f,0,edge*.49f);
+                m.SoftBox(shutter,V(.134f,.54f,.21f),glaze,.046f);
+                m.Beam(shutter+V(0,-.12f,0),shutter+V(0,.12f,0),.075f,Ink("559F99"),6);
+            }
+            for(int stripe=-2;stripe<=2;stripe++)
+            {
+                var anchor=ledge+V(-side*.12f,.52f,stripe*.192f);
+                m.Beam(anchor,anchor+V(side*.48f,-.15f,0),.108f,stripe%2==0?glaze:shell,8);
+            }
         }
     }
 
@@ -436,9 +483,12 @@ internal sealed class CalderaTrail : ExpeditionMap
         if(awake) gapSign.Show(cycle>=StompTime+WaveLimit/WaveSpeed || cycle<.4f);
         forecast.gameObject.SetActive(announcing);
         wave.gameObject.SetActive(sweeping);
-        foot.localPosition=V(1.12f,.3f+(announcing?Mathf.Clamp01(cycle)*.75f:0),-.82f);
         float raise=announcing?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.15f,1.35f,cycle)):0;
         float settle=awake && cycle>=StompTime?Mathf.Exp(-6*(cycle-StompTime)):0;
+        // Show the claws on the wind-up and compress the foot on impact.
+        foot.localPosition=V(1.12f,.3f-.06f*settle+(announcing?Mathf.Clamp01(cycle)*.75f:0),-.82f);
+        foot.localRotation=Quaternion.Euler(26*raise,0,0);
+        foot.localScale=V(1+.15f*settle,1-.19f*settle,1+.12f*settle);
         tortoiseHead.localPosition=V(0,.725f+.12f*raise-.092f*settle+.016f*Mathf.Sin(elapsed*2),-1.54f);
         tortoiseHead.localRotation=Quaternion.Euler(7*raise-8*settle,13*Mathf.Sin(elapsed*.95f)*(1-raise),0);
         if(sweeping)

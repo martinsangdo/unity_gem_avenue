@@ -3,7 +3,7 @@ using static DioramaMesh;
 
 internal sealed partial class DiscoveryTrail
 {
-    Transform penguin,puff,cheeks,blowing,reveal;
+    Transform penguin,puff,cheeks,blowing,reveal,puffEars;
     TrailSignal penguinSign,puffSign;
     bool slide;
     float slideSpeed;
@@ -23,6 +23,7 @@ internal sealed partial class DiscoveryTrail
         Pathway(1.8f,P(-5,18),P(0,19),P(7,18));
         Pathway(1.4f,P(5,14),icePillar,P(3.9f,18),P(7,18));
         Arch(scenery,P(0,-2.7f),3.4f,5.25f,.56f,Ink("75C5E5"));
+        SnowStation();
         for(int i=0;i<3;i++)
         {
             Vector3 display=V((i-1)*1.65f,.18f,-1.7f);
@@ -90,15 +91,20 @@ internal sealed partial class DiscoveryTrail
         animal.Oval(V(0,.79f,.587f),V(.115f,.094f,.086f),Ink("495079"));
         animal.Oval(V(-.024f,.818f,.66f),Vector3.one*.026f,Color.white,0,8);
         animal.Oval(V(0,.38f,.353f),V(.34f,.32f,.149f),Ink("EAE9FF"));
+        var ears=new DioramaMesh();
         for(int s=-1;s<=1;s+=2)
         {
-            animal.Oval(V(s*.32f,1.19f,.14f),V(.14f,.23f,.12f),Ink("83AEC6"),-s*13);
-            animal.Oval(V(s*.33f,1.205f,.218f),V(.082f,.13f,.049f),Ink("CBF1FA"),-s*13);
+            ears.Oval(V(s*.307f,.173f,0),V(.132f,.286f,.118f),Ink("608FBC"),-s*19);
+            ears.Oval(V(s*.322f,.185f,.078f),V(.082f,.174f,.049f),Ink("CBF1FA"),-s*19);
+            ears.Oval(V(s*.375f,.385f,0),V(.078f,.102f,.071f),Color.white,-s*19,9);
+            animal.Oval(V(s*.445f,.431f,.051f),V(.138f,.223f,.151f),Ink("7198BC"),s*21,10);
             AnimalArt.Eye(animal,V(s*.19f,.973f,.546f),V(s*.4f,0,1),.069f);
             animal.Oval(V(s*.34f,.13f,.13f),V(.22f,.12f,.29f),Ink("526780"));
         }
         puff=animal.Finish("Frost Puff",material,root);puff.position=Ground(puffPost);
         puff.rotation=Quaternion.Euler(0,-90,0);
+        puffEars=ears.Finish("Frost Puff ears",material,puff);
+        puffEars.localPosition=V(0,1.046f,.14f);
         var face=new DioramaMesh();
         for(int s=-1;s<=1;s+=2)
         {
@@ -135,6 +141,49 @@ internal sealed partial class DiscoveryTrail
         }
         reveal=exhibit.Finish("The coast long ago",material,root);
     }
+    void SnowStation()
+    {
+        // A striped windsock above the weather hut is visible against both sky and snow.
+        var pole=V(-3.14f,1.7f,-1.58f);
+        Color metal=Ink("45627A"),orange=Ink("EC673A"),ice=Ink("EEFBFF");
+        var pivot=pole+Vector3.up*2.74f;
+        scenery.Beam(pole,pivot,.059f,metal,8);
+        scenery.Oval(pivot,Vector3.one*.118f,orange,0,9);
+        Vector3 Mouth(int j,float a)
+        {
+            float t=j*.2f,r=.344f-.177f*t;
+            return pivot+V(-.52f-1.94f*t,-.35f*t*t+r*Mathf.Cos(a),r*Mathf.Sin(a));
+        }
+        for(int j=0;j<5;j++)
+        for(int i=0;i<12;i++)
+        {
+            float a=i*Mathf.PI/6,b=(i+1)*Mathf.PI/6;
+            Color color=j%2==0?orange:ice;
+            var l=Mouth(j,a);var r=Mouth(j,b);var u=Mouth(j+1,a);var v=Mouth(j+1,b);
+            scenery.Face(l,u,r,color);scenery.Face(r,u,v,color);
+            if(j==0 && i%4==0) scenery.Beam(pivot,l,.021f,metal,5);
+        }
+        var eave=V(-2.6f,1.42f,-1.5f);
+        for(int side=-1;side<=1;side+=2)
+        {
+            var face=eave+Vector3.forward*side*.91f;
+            scenery.Beam(face-Vector3.right*.99f,face+Vector3.right*.99f,.066f,Wood,8);
+            for(int j=-1;j<=1;j+=2)
+            {
+                var edge=face+Vector3.right*j*1.09f;
+                scenery.Beam(edge,face+Vector3.up*.76f,.084f,Wood,7);
+                scenery.Beam(edge,edge+V(-j*.20f,-.28f,0),.044f,HoneyWood,6);
+            }
+        }
+        // A relief fossil on the crown marks the exhibit from the downhill lanes.
+        for(int face=-1;face<=1;face+=2)
+        {
+            var seal=V(0,5.25f,-2.7f+face*.787f);
+            scenery.Oval(seal,V(.52f,.52f,.093f),metal,0,14);
+            Spiral(scenery,seal+Vector3.forward*face*.091f,.44f,Ink("FFD784"),false);
+        }
+    }
+
     PenguinPose slider;
     sealed class PenguinPose
     {
@@ -142,6 +191,8 @@ internal sealed partial class DiscoveryTrail
         public Transform head;
         public void Animate(float t,float waddle,float dive)
         {
+            // Stretch the neck forward on the slide, then tuck down on each footfall.
+            head.localPosition=V(0,.8f+.059f*dive-.035f*Mathf.Abs(waddle),.106f+.045f*dive);
             head.localRotation=Quaternion.Euler(-47*dive+3*Mathf.Cos(3*t),
                 (1-dive)*13*Mathf.Sin(2*t),-6*waddle);
             for(int i=0;i<2;i++)
@@ -150,7 +201,9 @@ internal sealed partial class DiscoveryTrail
                 float stride=side*waddle;
                 feet[i].localPosition=V(side*.155f,.073f+.08f*Mathf.Max(0,stride),.128f+.109f*stride);
                 feet[i].localRotation=Quaternion.Euler(-38*dive-11*stride,0,0);
-                flippers[i].localRotation=Quaternion.Euler(13+15*stride,0,side*(20+59*dive+6*Mathf.Sin(t*4)+6*stride));
+                float bank=dive*Mathf.Sin(t*5);
+                flippers[i].localRotation=Quaternion.Euler(13+15*stride,-side*21*dive,
+                    side*(20+59*dive+6*Mathf.Sin(t*4)+6*stride)+14*bank);
             }
         }
     }
@@ -171,6 +224,9 @@ internal sealed partial class DiscoveryTrail
         for(int i=0;i<2;i++)
         {
             int s=i*2-1;
+            // Paired swept golden crests remain visible against the ice from overhead.
+            head.Oval(V(s*.206f,.302f,.092f),V(.203f,.044f,.086f),orange,s*24,10);
+            head.Oval(V(s*.292f,.356f,.046f),V(.151f,.037f,.069f),Ink("FFE076"),s*31,9);
             head.Oval(V(s*.124f,.098f,.202f),V(.127f,.16f,.084f),Ink("FFF6DC"),-s*16);
             AnimalArt.Eye(head,V(s*.142f,.151f,.276f),V(s*.45f,0,1),.053f);
             head.Oval(V(s*.181f,.068f,.27f),V(.046f,.024f,.018f),Ink("FF9883"));
@@ -185,7 +241,6 @@ internal sealed partial class DiscoveryTrail
             pose.flippers[i].localPosition=V(s*.266f,.683f,0);
         }
         pose.head=head.Finish("Penguin head",material,actor);
-        pose.head.localPosition=V(0,.8f,.106f);
         pose.Animate(0,0,0);
         return actor;
     }
@@ -222,6 +277,9 @@ internal sealed partial class DiscoveryTrail
         puff.gameObject.SetActive(stage>=1);
         // Inflate in place so the cheeks stay attached and never cover the eyes.
         float inhale=Mathf.SmoothStep(0,1,breath/2.2f)*Mathf.SmoothStep(0,1,(5.3f-breath)*2);
+        // Pin the ears back on the same breath as the existing cheek warning.
+        float flutter=blow?5*Mathf.Sin(23*clock):0;
+        puffEars.localRotation=Quaternion.Euler(-58*inhale+flutter,0,5*(1-inhale)*Mathf.Sin(4*clock));
         cheeks.localPosition=V(0,.757f-.045f*inhale,.49f+.031f*inhale);
         cheeks.localScale=V(1+.27f*inhale,1+.32f*inhale,1+.53f*inhale);
         puff.localScale=V(1+.072f*inhale,1+.023f*Mathf.Sin(3*clock)-.053f*inhale,1);

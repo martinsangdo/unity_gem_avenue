@@ -4,7 +4,7 @@ using static DioramaMesh;
 internal static class HarborLandscape
 {
     static readonly Color Grass=Ink("88A853"), Clover=Ink("699551"), Straw=Ink("B4AC69"),
-        Path=Ink("DBBE87"), Sand=Ink("CAB380"), Wet=Ink("BFA679"), Foam=Ink("A5DDD2"), Bark=Ink("785542");
+        Dust=Ink("F4D59C"), Path=Ink("DBBE87"), Sand=Ink("CAB380"), Wet=Ink("BFA679"), Foam=Ink("A5DDD2"), Bark=Ink("785542");
 
     // The orchard spur shares the flat meadow. Roll the beach down beyond its verge.
     static float Margin(float x,float z)
@@ -28,7 +28,7 @@ internal static class HarborLandscape
         return dune-2.14f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(shelf-1.45f,shelf+2f,margin));
     }
 
-    static float TrailDistance(float x,float z)
+    internal static float TrailDistance(float x,float z)
     {
         float Segment(float ax,float az,float bx,float bz)
         {
@@ -53,8 +53,12 @@ internal static class HarborLandscape
         turf=Color.Lerp(turf,Straw,.38f*Mathf.PerlinNoise(x*.5f+21,z*.32f+14));
         float track=TrailDistance(x,z);
         if(z>4) track=Mathf.Min(track,ScenicTrail.Distance(1,x,z));
-        float trail=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.48f,1.35f,track+.26f*(patch-.5f)));
-        turf=Color.Lerp(turf,Path,trail*.94f);
+        float trail=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.69f,1.13f,track+.37f*(patch-.5f)));
+        // A darker grass verge and a light worn center make each turn readable from above.
+        float verge=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.35f,2.65f,track+.5f*patch));
+        turf=Color.Lerp(turf,Clover,verge*.78f);
+        Color dust=Color.Lerp(Path,Dust,.55f*(1-Mathf.Clamp01(track)));
+        turf=Color.Lerp(turf,dust,trail*.97f);
         float margin=Margin(x,z);
         float tideLine=margin-ShoreWidth(x,z);
         Color beach=Color.Lerp(Sand,Wet,Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.88f,.75f,tideLine)));
@@ -64,9 +68,7 @@ internal static class HarborLandscape
 
     public static void Build(Material material,Transform parent,DioramaMesh scenery)
     {
-        var ocean=new DioramaMesh();
-        ocean.Block(V(0,-1.85f,0),V(620,.3f,620),Ink("5DAAAF"));
-        ocean.Finish("Harbor water",material,parent);
+        CoastalWater.Build(parent,true);
         var terrain=new DioramaMesh();
         const int cols=125,rows=97;
         var vertices=new Vector3[cols,rows];
@@ -91,8 +93,9 @@ internal static class HarborLandscape
 
         var random=new System.Random(474);
         float Range(float min,float max)=>min+(float)random.NextDouble()*(max-min);
+        HarborOrchard.Build(parent);
         // Wind-pruned orchard trees grow in loose groups behind the raiding meadow.
-        foreach(float x in new[]{-21f,-18.7f,-10f,-7.5f,4.5f,8.1f,18.6f,21.8f})
+        foreach(float x in new[]{-18.7f,-7.5f,8.1f,18.6f})
         {
             float z=Range(12.6f,13.8f);
             Vector3 foot=V(x,Height(x,z),z);
@@ -133,8 +136,18 @@ internal static class HarborLandscape
                 StorybookPlants.Rosette(scenery,bush,ang,.83f,Clover,Ink("C2CF66"),6);
             }
         }
+        // Small chips along worn edges give the path scale without resembling trail markers.
+        var stone=Ink("BD985F");
+        for(int i=0;i<600;i++)
+        {
+            float x=22*Mathf.Sin(i*2.23f),z=10*Mathf.Sin(i*.97f);
+            if(Mathf.Abs(TrailDistance(x,z)-.85f)>.17f || ScenicTrail.Distance(1,x,z)<1.6f) continue;
+            var edge=V(x,0,z);
+            scenery.Point(edge,V(.105f,.041f,.068f),stone,0,6);
+            scenery.Point(edge+V(.14f,0,.09f),V(.06f,.032f,.05f),Dust,0,5);
+        }
         // Low clusters on grassy shoulders leave the path and the nest approaches clear.
-        for(int i=0;i<85;i++)
+        for(int i=0;i<85;i+=3)
         {
             float x=21*Mathf.Sin(i*2.4f),z=10*Mathf.Sin(i*1.13f);
             if(TrailDistance(x,z)<1.65f || Mathf.Abs(x+15)<4.2f && Mathf.Abs(z)<8 || x<-18 && z<-7) continue;

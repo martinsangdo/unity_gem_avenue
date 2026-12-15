@@ -30,6 +30,7 @@ internal sealed class MangroveTrail : ExpeditionMap
     readonly MangroveBeaconGrove grove;
     readonly TrailSignal turtleSign, fordSign;
     const float DockPause=3.4f, SwimTime=3f, ShellRadius=1.32f;
+    static readonly int ShellWake=Shader.PropertyToID("_ShellWake");
     float turtleClock, rideDelta, strikeClock;
     bool rider;
     readonly TrailSignal returnTurtleSign;
@@ -125,6 +126,7 @@ internal sealed class MangroveTrail : ExpeditionMap
         MangroveUnderstory.Build(map);
         MangroveWildlife.BuildHabitats(map,Sites[1],Sites[2]);
         map.Finish("Mangrove banks and dry root crossing",Resources.Load<Material>("BiomeGround"),root);
+        Shader.SetGlobalVector(ShellWake,Vector4.zero);
         turtle=MangroveAnimals.Turtle(material,root,paddles);
         turtle.localScale=V(.48f,1,.65f);
         turtle.localPosition=V(TurtleCreek.west+1,.08f,TurtleCreek.z);
@@ -262,6 +264,7 @@ internal sealed class MangroveTrail : ExpeditionMap
         // both crossing times exactly aligned with the navigation surface.
         animalClock+=dt;
         float effort=Mathf.Sin(Mathf.PI*progress);
+        Shader.SetGlobalVector(ShellWake,new Vector4(nextX,TurtleCreek.z,effort,0));
         for(int i=0;i<4;i++)
         {
             float phase=animalClock*5+(i==1 || i==2?Mathf.PI:0);

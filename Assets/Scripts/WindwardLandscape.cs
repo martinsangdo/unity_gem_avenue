@@ -63,7 +63,7 @@ internal static class WindwardLandscape
             {
                 float f=Mathf.PerlinNoise(p.x*.27f+17f,p.z*.23f+8f);
                 Color shade=s==Surface.Meadow?Color.Lerp(Grass,Lichen,f):Color.Lerp(Trail,Quartz,f);
-                shade=Color.Lerp(shade,Schist,Mathf.InverseLerp(.56f,.84f,f)*.68f);
+                shade=Color.Lerp(shade,Schist,Mathf.InverseLerp(.56f,.84f,f)*(s==Surface.Meadow?.68f:.32f));
                 // Vegetation thins to pale scree at the high eyrie.
                 return Color.Lerp(shade,Quartz,Mathf.InverseLerp(32,51,p.z)*(.38f+.3f*f));
             }
@@ -173,10 +173,10 @@ internal static class WindwardLandscape
 
 
     // The waterfall spills from the lip below the second nest into a glacial tarn.
-    // Build water with the scenery material so the terrain grain stays on the rock.
-    public static void Landmarks(DioramaMesh m)
+    public static void Landmarks(DioramaMesh m,Transform root)
     {
         var water=Ink("609DA3"); var crest=Ink("C3D9D0"); var deep=Ink("4D8C94");
+        var stream=new DioramaMesh();
         Vector3 inlet=V(25,-6.3f,12);
         for(int i=0;i<26;i++)
         {
@@ -186,7 +186,7 @@ internal static class WindwardLandscape
                 return inlet+V(4.7f*radius*Mathf.Cos(angle),0,5.5f*radius*Mathf.Sin(angle));
             }
             Vector3 a=Shore(i),b=Shore(i+1);
-            m.Face(inlet,b,a,deep,water,water);
+            stream.Face(inlet,b,a,deep,water,water);
             Vector3 Bank(Vector3 p)=>inlet+(p-inlet)*1.16f+Vector3.up*.72f;
             Vector3 Foot(Vector3 p)=>inlet+(p-inlet)*1.75f+Vector3.down*4.75f;
             var rimA=Bank(a); var rimB=Bank(b);
@@ -194,7 +194,10 @@ internal static class WindwardLandscape
             m.SmoothFace(rimA,rimB,Foot(b),Schist); m.SmoothFace(rimA,Foot(b),Foot(a),Schist);
             if(i%3==0) StorybookStone.Build(m,a+V(0,.07f,0),V(.46f,.29f,.43f),Schist,i*17);
         }
-        // A curved curtain and foamy landing distinguish the waterfall bend.
+        // Keep the lip fixed. Falling bands and spray share a single water draw.
+        water.a=0;crest.a=0;
+        var spray=Ink("DCF4F0");
+        spray.a=.5f;
         for(int i=0;i<7;i++)
         {
             float x=26.43f+i*.235f;
@@ -203,13 +206,14 @@ internal static class WindwardLandscape
             {
                 float t=j*.1f;
                 var start=Jet(t);var end=Jet(t+.1f);
-                m.Beam(start,end,.161f,i%3==1?crest:water,10);
-                m.Oval(start,Vector3.one*.16f,i%3==1?crest:water,0,8);
+                stream.Beam(start,end,.161f,i%3==1?crest:water,8);
+                stream.Oval(start,Vector3.one*.16f,i%3==1?crest:water,0,8);
             }
             var splash=Jet(1);
-            m.Oval(splash,V(.59f,.36f,.52f),crest,i*23,12);
-            m.Oval(splash+V(.12f,.17f,-.39f),V(.46f,.22f,.39f),Ink("DCF4F0"),0,10);
+            stream.Oval(splash,V(.59f,.36f,.52f),spray,i*23,10);
+            stream.Oval(splash+V(.12f,.17f,-.39f),V(.46f,.22f,.39f),spray,0,9);
         }
+        stream.Finish("Falls and glacial tarn",Resources.Load<Material>("FreshWater"),root);
         // Shoulder outcrops mask the cleft until the child rounds the lip.
         foreach(float z in new[]{7.31f,10.69f})
         {

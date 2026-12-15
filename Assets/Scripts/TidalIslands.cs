@@ -17,6 +17,7 @@ internal sealed class TidalIslands
     readonly Transform[][] joints=new Transform[23][];
     static readonly Vector3 TurtlePool=V(20,0,13.5f), OtterPool=V(54,0,-6.8f);
     float clock, attackStart;
+    static readonly int TideFill=Shader.PropertyToID("_TideFill");
     int attacker=-1;
     Vector3 attackOrigin, attackGoal;
     readonly Transform warning;
@@ -111,9 +112,8 @@ internal sealed class TidalIslands
     public TidalIslands(Material mat,Transform root)
     {
         var m=new DioramaMesh();
-        var water=new DioramaMesh();
-        water.Block(V(20,TidalCoast.WaterY-.25f,0),V(620,.5f,620),Ink("4ABBD1"));
-        water.Finish("Tidal water",Resources.Load<Material>("TidalWater"),root);
+        Shader.SetGlobalFloat(TideFill,0);
+        CoastalWater.Build(root,false);
         TidalCoast.Build(Resources.Load<Material>("BiomeGround"),root);
         for(int i=0;i<Centers.Length;i++)
         {
@@ -235,7 +235,11 @@ internal sealed class TidalIslands
                 creature.Oval(Vector3.zero,V(.23f,.20f,.44f),White);
                 creature.Oval(V(0,.16f,.34f),V(.196f,.19f,.19f),White);
                 creature.Oval(V(0,.13f,.54f),V(.064f,.06f,.14f),Ink("DDA745"));
-                creature.Oval(V(0,.05f,-.44f),V(.19f,.045f,.27f),Ink("BCC6C9"));
+                // A fanned tail and charcoal mantle give gliding gulls a readable top silhouette.
+                creature.Oval(V(0,.116f,-.12f),V(.203f,.102f,.295f),Ink("8395A5"),0,10);
+                for(int plume=-2;plume<=2;plume++)
+                    creature.Oval(V(.068f*plume,.05f,-.46f+.023f*plume*plume),
+                        V(.058f,.035f,.228f),plume%2==0?White:Ink("D6DDE2"),0,8);
                 for(int side=-1;side<=1;side+=2)
                 {
                     AnimalArt.Eye(creature,V(side*.149f,.20f,.441f),V(side,.15f,.65f),.044f);
@@ -245,9 +249,16 @@ internal sealed class TidalIslands
             }
             else
             {
-                creature.Oval(V(0,.27f,0),V(.38f,.15f,.27f),Ink("E6674D"));
+                // Scalloped carapace with an amber lip and dark underside.
+                var underside=Ink("AB3543");
+                creature.Sculpt(24,8,(row,angle)=>{
+                    float r=row switch {1=>.58f,2=>.89f,3=>1,4=>.97f,5=>.78f,6=>.48f,_=>0};
+                    r*=1+.07f*Mathf.Cos(8*angle);
+                    var point=V(.39f*r*Mathf.Cos(angle),.13f+row*.043f,.28f*r*Mathf.Sin(angle));
+                    return (point,row==3?Sand:Color.Lerp(underside,Red,Mathf.Min(1,row*.22f)));
+                });
                 for(int ridge=-2;ridge<=2;ridge++)
-                    creature.Oval(V(ridge*.12f,.364f,.05f),V(.055f,.032f,.112f),Ink("FFA960"),ridge*10,7);
+                    creature.Oval(V(ridge*.104f,.423f-.016f*ridge*ridge,.03f),V(.037f,.021f,.082f),Sand,ridge*10,8);
                 for(int side=-1;side<=1;side+=2)
                 {
                     creature.Beam(V(side*.13f,.31f,.19f),V(side*.17f,.44f,.25f),.038f,Red);
@@ -375,6 +386,8 @@ internal sealed class TidalIslands
     public void Tick(float dt)
     {
         clock+=dt;
+        float phase=clock%24;
+        Shader.SetGlobalFloat(TideFill,Mathf.SmoothStep(0,1,Mathf.Min(phase-13,24-phase)));
         for(int i=0;i<2;i++)
         {
             var p=shortcuts[i].position;
@@ -458,11 +471,13 @@ internal sealed class TidalIslands
         {
             body.position=habitats[k]+V(1.4f*sn,.24f*Mathf.Sin(2*t),.65f*cs);
             body.forward=V(1.4f*cs,.48f*Mathf.Cos(2*t),-.65f*sn);
-            float sweep=Mathf.Max(0,Mathf.Sin(t));
-            float flap=8+32*sweep*Mathf.Sin(12*t);
+            // Fold back on the upstroke, then hold the wings in a shallow V while gliding.
+            float sweep=Mathf.SmoothStep(0,1,Mathf.Sin(t));
+            float beat=12*t;
+            float flap=10+38*sweep*Mathf.Sin(beat+.24f*Mathf.Cos(beat));
             body.Rotate(0,0,13+9*Mathf.Sin(2*t),Space.Self);
             for(int wing=0;wing<2;wing++)
-                joints[k][wing].localRotation=Quaternion.Euler(6*sweep*Mathf.Cos(12*t),(wing*2-1)*7*sweep*Mathf.Cos(12*t),(wing*2-1)*flap);
+                joints[k][wing].localRotation=Quaternion.Euler(10*sweep*Mathf.Cos(beat),(wing*2-1)*sweep*(7+10*Mathf.Cos(beat)),(wing*2-1)*flap);
             return;
         }
         int species=k<15?0:(k-15)/2;
@@ -488,11 +503,13 @@ internal sealed class TidalIslands
             body.position=TurtlePool+V(2.75f*sn,-.17f+.065f*Mathf.Sin(2*t),1.05f*cs);
             body.forward=V(2.75f*cs,0,-1.05f*sn);
             body.Rotate(3*Mathf.Sin(3*t-.5f),0,6*cs,Space.Self);
-            float stroke=Mathf.Sin(3*t+.26f*Mathf.Cos(3*t));
+            // The recovery is quicker than the long power stroke through the pool.
+            float phase=3*t+.38f*Mathf.Sin(3*t);
+            float stroke=Mathf.Sin(phase),reach=Mathf.Cos(phase);
             for(int j=0;j<2;j++)
             {
                 int side=j==0?-1:1;
-                joints[k][j].localRotation=Quaternion.Euler(12*Mathf.Cos(3*t),side*34*Mathf.Cos(3*t),side*36*stroke);
+                joints[k][j].localRotation=Quaternion.Euler(17*reach,side*(39*reach+5),side*36*stroke);
             }
         }
         else if(species==2)
@@ -501,7 +518,7 @@ internal sealed class TidalIslands
             float wave=Mathf.Sin(t*2);
             body.position=OtterPool+V(2.75f*sn,-.52f+.73f*wave,1.08f*cs);
             body.forward=V(2.75f*cs,1.46f*Mathf.Cos(t*2),-1.08f*sn);
-            joints[k][0].localRotation=Quaternion.Euler(18*Mathf.Sin(2*t-.6f),12*Mathf.Sin(4*t),0);
+            joints[k][0].localRotation=Quaternion.Euler(22*Mathf.Sin(2*t-.7f),(15-6*wave)*Mathf.Sin(4*t),0);
         }
         else
         {
@@ -509,10 +526,10 @@ internal sealed class TidalIslands
             body.position=wreck+V(3.7f*sn,3.35f+.73f*Mathf.Sin(2*t),2.8f*cs);
             body.forward=V(3.7f*cs,1.46f*Mathf.Cos(2*t),-2.8f*sn);
             body.Rotate(28+4*Mathf.Sin(t*2),0,13+8*Mathf.Cos(2*t),Space.Self);
-            float flap=Mathf.Sin(17*t);
+            float flap=Mathf.Sin(17*t+.18f*Mathf.Cos(17*t));
             float amplitude=Mathf.SmoothStep(.13f,1,Mathf.InverseLerp(-.7f,.1f,Mathf.Sin(.72f*t)));
             for(int j=0;j<2;j++)
-                joints[k][j].localRotation=Quaternion.Euler(11*amplitude*Mathf.Cos(17*t),0,(j==0?-1:1)*(9+56*amplitude*flap));
+                joints[k][j].localRotation=Quaternion.Euler(11*amplitude*Mathf.Cos(17*t),(j==0?-1:1)*(6+9*amplitude*Mathf.Cos(17*t)),(j==0?-1:1)*(9+56*amplitude*flap));
         }
     }
 
