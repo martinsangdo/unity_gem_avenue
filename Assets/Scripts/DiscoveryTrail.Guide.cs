@@ -35,7 +35,7 @@ internal sealed partial class DiscoveryTrail
                 if(south) return mooring+Vector3.back*2;
                 return P(target.x<0?-8:8,11.6f);
             }
-            if(south!=(pos.z<8)) target=boat.position;
+            if(south!=(pos.z<8) || !south && pos.x*target.x<0) target=boat.position;
         }
         if((cachedTarget-target).sqrMagnitude<.01f && cachedAboard==aboard && clock<nextGuide &&
             (cachedTurn-pos).sqrMagnitude>.45f) return cachedTurn;

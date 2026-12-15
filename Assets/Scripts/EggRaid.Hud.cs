@@ -9,12 +9,13 @@ public sealed partial class EggRaid
         float h=r.height;
         Puff(r,paper,h*.41f);
         var art=new Rect(r.x+h*.11f,r.y+h*.11f,h*.78f,h*.78f);
-        if(journal.HasValue) JournalArt(art,journal.Value);
+        if(journal==JournalPicture.Ferry) Picture(art,GuideIcon.Ferry);
+        else if(journal.HasValue) JournalArt(art,journal.Value);
         else if(instrument>=0) DiscoveryPicture(art,6+instrument);
         else Sticker(art,icon);
         var text=new Rect(r.x+h*.94f,r.y,r.width-h*1.09f,h);
         if(text.width>=h*.85f)
-            BookText(text,label,Mathf.RoundToInt(Mathf.Min(h*.32f,text.width/(.61f*label.Length))));
+            BookText(text,label,Mathf.RoundToInt(h*.34f));
     }
 
     void DrawUpgrade(Rect target,bool speed)
@@ -24,7 +25,7 @@ public sealed partial class EggRaid
         bool full=speed?speedLevel>=MaxSpeedLevel:baseLevel>=MaxBaseLevel;
         int cost=speed?UpgradeCost:BaseCost;
         bool readyToBuy=!full && coins>=cost;
-        Puff(r,full?MintPaper:readyToBuy?Honey:Milk,h*.38f);
+        Puff(r,full?MintPaper:readyToBuy?new Color32(255,226,139,255):Milk,h*.38f);
         Sticker(new Rect(r.x+h*.1f,r.y+h*.1f,h*.80f,h*.80f),speed?44:45);
         if(!speed && !full)
         {
@@ -44,7 +45,9 @@ public sealed partial class EggRaid
             price.xMin+=h*.39f;
         }
         BookText(price,full?"MAX":cost.ToString(),Mathf.RoundToInt(h*.30f));
-        Sticker(new Rect(right,r.y+h*.25f,h*.5f,h*.5f),full?33:readyToBuy?49:47);
+        var status=Square(new Vector2(right+.23f*h,r.center.y),h*.51f);
+        if(readyToBuy) JournalBox(InsetJournal(status,-h*.045f),Milk,h*.31f);
+        Sticker(status,full?33:readyToBuy?49:47);
     }
 
     void DrawWallet(Rect safe,float top,float h)
@@ -52,9 +55,9 @@ public sealed partial class EggRaid
         string amount=coins.ToString();
         float width=Mathf.Max(2.12f,1.16f+.235f*amount.Length)*h;
         var r=new Rect(safe.xMax-width-11,top,width,h*.87f);
-        Puff(r,Honey,h*.41f);
+        JournalBox(r,BerryInk,r.height*.5f);
         Sticker(new Rect(r.x+.09f*h,r.y+.08f*h,.71f*h,.71f*h),46);
-        BookText(new Rect(r.x+.8f*h,r.y,width-h,r.height),amount,Mathf.RoundToInt(h*.38f));
+        JournalText(new Rect(r.x+.8f*h,r.y,width-h,r.height),amount,hudLabel,Milk,Mathf.RoundToInt(h*.4f),TextAnchor.MiddleCenter);
     }
 
     void DrawDisplayBook()
@@ -62,10 +65,12 @@ public sealed partial class EggRaid
         JournalBox(new Rect(0,0,Screen.width,Screen.height),new Color(.09f,.06f,.22f,.68f),0);
         Rect panel=GuiRect(ManagerRect);
         float row=panel.height/7;
-        Puff(panel,Color.Lerp(Milk,Lilac,.28f),row*.46f);
+        MenuPanel(panel,Lilac);
         Sticker(new Rect(panel.x+row*.24f,panel.y+row*.1f,row*.8f,row*.8f),45);
-        BookText(new Rect(panel.x+row,panel.y,panel.width-2*row,row),$"Display pets    {Shown} / {DisplayCapacity}",Mathf.RoundToInt(row*.39f));
-        Sticker(InsetJournal(GuiRect(ControlRect(ShopAction.Pets)),row*.14f),34);
+        MenuTitle(new Rect(panel.x,panel.y,panel.width,row),$"Display pets    {Shown} / {DisplayCapacity}");
+        var close=InsetJournal(GuiRect(ControlRect(ShopAction.Pets)),row*.1f);
+        Puff(close,RosePaper,row*.32f);
+        Sticker(InsetJournal(close,row*.09f),34);
         for(int n=0;n<4;n++)
         {
             int id=(wildlifePage?4:0)+n;

@@ -19,7 +19,9 @@ Shader "Sunegg/Meadow Tint"
             #pragma multi_compile_local __ BIOME_GROUND MANGROVE_WATER TIDAL_WATER ASPEN_WATER
             #include "UnityCG.cginc"
             #include "AutoLight.cginc"
-            sampler2D _StoryBrush;
+            sampler2D _StoryBrush, _GroundShade;
+            float4 _ShadeUV;
+            half3 _KeyLight, _SkyFill;
             float3 _CourierFoot;
             half3 _StoryMist;
             float4 _ShellWake;
@@ -71,7 +73,7 @@ Shader "Sunegg/Meadow Tint"
 
             // Mirror within each painted quadrant. Sample using the unfolded
             // derivatives so the seams don't select a coarse mip while moving.
-            half paint(VertexOutput i)
+            half3 paint(VertexOutput i)
             {
                 half3 c=i.tint.rgb;
                 half3 n=abs(i.normal);
@@ -88,9 +90,19 @@ Shader "Sunegg/Meadow Tint"
                 float2 dx=ddx(uv),dy=ddy(uv);
                 float2 atlas=tile*.5+.012+.476*abs(frac(uv*.5)*2-1);
                 half value=tex2Dgrad(_StoryBrush,atlas,dx*.476,dy*.476).r;
-                half mean=grass ? .51 : wood ? .55 : stone ? .52 : .73;
+                half mean=grass ? .502 : wood ? .545 : stone ? .55 : .663;
                 half fade=1-smoothstep(.022,.105,max(length(dx),length(dy)));
-                return 1+(value-mean)*fade*(grass || wood ? .76 : .48);
+                // Expose warm straw between grass blades and cool flecks in stone.
+                half3 grain=grass ? half3(1.32,1.01,.72) : wood ? half3(1.08,1.13,1.24) :
+                    stone ? half3(.96,.86,.79) : half3(.88,.95,1.10);
+                return 1+(value-mean)*fade*grain;
+            }
+
+            // Give docks and overhanging roots a reflection of their shade on the water.
+            half3 waterLight(half3 color,float2 p)
+            {
+                half cover=tex2D(_GroundShade,p*_ShadeUV.xy+_ShadeUV.zw).r;
+                return color*lerp(half3(1,1,1),_KeyLight,.35h)*(1-cover*half3(.35,.28,.18));
             }
 
             fixed4 frag(VertexOutput i) : SV_Target
@@ -113,7 +125,7 @@ Shader "Sunegg/Meadow Tint"
                     surface+=half3(.24,.31,.25)*_ShellWake.z*fade*smoothstep(.67,.99,rings)
                         *(1-smoothstep(1.25,3.25,radius));
                     float mist=smoothstep(30,87,length(p-_WorldSpaceCameraPos.xz));
-                    return fixed4(lerp(surface,_StoryMist,StoryVeil(i.world-_CourierFoot,mist)),1);
+                    return fixed4(lerp(waterLight(surface,p),_StoryMist,StoryVeil(i.world-_CourierFoot,mist)),1);
                 }
                 #elif defined(ASPEN_WATER)
                 {
@@ -131,7 +143,7 @@ Shader "Sunegg/Meadow Tint"
                     float glints=smoothstep(.88,.99,ripple)*smoothstep(.52,.75,canopy)*smoothstep(-.35,.83,wind)*fade;
                     surface+=half3(.21,.20,.14)*glints+fade*.026*wind;
                     float mist=smoothstep(26,75,length(p-_WorldSpaceCameraPos.xz));
-                    return fixed4(lerp(surface,_StoryMist,StoryVeil(i.world-_CourierFoot,mist)),1);
+                    return fixed4(lerp(waterLight(surface,p),_StoryMist,StoryVeil(i.world-_CourierFoot,mist)),1);
                 }
                 #elif defined(BIOME_GROUND)
                 {
@@ -162,7 +174,7 @@ Shader "Sunegg/Meadow Tint"
                     surface+=detail*(.025*swell+.032*crest+.23*glint);
                     surface=lerp(surface,half3(.93,1,.94),detail*foam);
                     float mist=smoothstep(33,96,length(p-_WorldSpaceCameraPos.xz));
-                    return fixed4(lerp(surface,_StoryMist,StoryVeil(i.world-_CourierFoot,mist)),1);
+                    return fixed4(lerp(waterLight(surface,p),_StoryMist,StoryVeil(i.world-_CourierFoot,mist)),1);
                 }
                 #endif
                 #if !defined(TIDAL_WATER)
@@ -172,9 +184,10 @@ Shader "Sunegg/Meadow Tint"
                     half3 eye=normalize(_WorldSpaceCameraPos-i.world);
                     half3 sun=_WorldSpaceLightPos0.xyz;
                     half wrap=smoothstep(-.74h,1.0h,dot(n,sun));
-                    half3 light=lerp(half3(.62,.64,.78),half3(1.12,1.095,1.035),wrap);
-                    // Warmer highlights and cooler shaded faces in afternoon light.
-                    light+=lerp(half3(-.044,-.018,.024),half3(.032,.012,-.024),wrap);
+                    half3 light=lerp(_SkyFill,_KeyLight,wrap);
+                    // Reflected light on lower faces, with a neutral fill for courier outfits.
+                    light+=half3(.092,.056,.029)*saturate(-n.y);
+                    light=lerp(light,half3(.85,.86,.97)+.28*wrap,.55*_Character);
                     half edge=1-saturate(dot(n,eye));
                     half sheen=saturate(dot(n,normalize(eye+sun)));
                     sheen*=sheen;
@@ -183,7 +196,10 @@ Shader "Sunegg/Meadow Tint"
                     half gray=dot(surface,half3(.25,.62,.13));
                     surface=lerp(gray.xxx,surface,1.14h);
                     #if defined(BIOME_GROUND)
-                        surface*=lerp(1.0h,paint(i),.84h);
+                        surface*=paint(i);
+                        half occlusion=tex2D(_GroundShade,i.world.xz*_ShadeUV.xy+_ShadeUV.zw).r;
+                        // Leave steep walls and facades clear of the floor projection.
+                        occlusion*=smoothstep(.45h,.90h,n.y);
                         half gloss=.012h;
                     #else
                         half gloss=lerp(.064h,.135h,_Character);
@@ -192,15 +208,19 @@ Shader "Sunegg/Meadow Tint"
                     surface*=light*(1+.065h*_Character);
                     surface-=.56h*max(surface-.84h,0);
                     surface+=gloss*sheen*sheen*half3(1,.96,.84);
-                    surface+=half3(.18,.16,.14)*edge*edge*saturate(n.y+.32)*(.25+gray);
+                    half rim=edge*edge*saturate(n.y+.42)*(.25+gray);
+                    surface+=rim*(.16h*_KeyLight+half3(.29,.18,.07)*_Character);
                     half shade=(1-SHADOW_ATTENUATION(i))*(1-.85h*_Character);
                     // Short, soft footprint follows decks, slopes and moving platforms
                     // even on devices without a real-time shadow map.
                     float3 offset=i.world-_CourierFoot;
                     offset.y*=1.8;
-                    half contact=saturate(1-dot(offset,offset)*1.15);
-                    shade=max(shade,.68*contact*contact*(1-_Character));
-                    surface*=1-shade*half3(.62,.56,.37);
+                    half contact=saturate(1-dot(offset,offset)*1.45);
+                    #if defined(BIOME_GROUND)
+                        shade+=occlusion*.41*(1-shade);
+                    #endif
+                    shade=max(shade,.83*contact*contact*(1-_Character));
+                    surface*=1-shade*half3(.66,.57,.39);
                 #endif
                 // Keep the trail ahead clear and let distant low ground dissolve
                 // into mist. The skyline remains visible above it.

@@ -2,17 +2,21 @@ using UnityEngine;
 
 // The book uses the same pictures at several sizes. Bake all stickers once,
 // with a 2x scratch tile for soft edges and a common plum silhouette.
-internal sealed class PocketArt
+public sealed partial class PocketArt
 {
-    public const int Rows=7;
-    const int Size=64, Samples=Size*2;
+    public const int Rows=9;
+    public static Texture2D Load()=>Resources.Load<Texture2D>("PocketStickers");
+
+#if UNITY_EDITOR
+    const int Size=112, Samples=Size*2;
+    const float Scale=Samples/64f;
     const int Ink=0x392F4B, Cream=0xFFF3CF, Gold=0xFFC439, Red=0xF44E64,
         Peach=0xFF987D, Orange=0xF77932, Tea=0x51CD91, Pine=0x168777,
         Sky=0x68E1FF, Sea=0x2188C4, Wood=0xB36340, Cocoa=0x753D37, White=0xFFFFFF;
     readonly int[] tile=new int[Samples*Samples];
     readonly Color32[] pixels=new Color32[Size*Size*8*Rows];
 
-    public static Texture2D Create()
+    public static Texture2D Bake()
     {
         var art=new PocketArt();
         int[] visitors={8,4,6,7,9,10,11,12};
@@ -25,7 +29,8 @@ internal sealed class PocketArt
                 if(row==2) art.Building(col);
                 if(row==3) art.Tool(col);
                 if(row==4) art.Action(col);
-                if(row>=5) art.Hud(row*8+col);
+                if(row==5 || row==6) art.Hud(row*8+col);
+                if(row>=7) art.Guide((row-7)*8+col);
                 art.Stamp(col,row);
             }
         var atlas=new Texture2D(Size*8,Size*Rows,TextureFormat.RGBA32,false)
@@ -33,7 +38,6 @@ internal sealed class PocketArt
             name="Pocket stickers", wrapMode=TextureWrapMode.Clamp, filterMode=FilterMode.Bilinear
         };
         atlas.SetPixels32(art.pixels);
-        atlas.Apply(false,true);
         return atlas;
     }
 
@@ -41,16 +45,16 @@ internal sealed class PocketArt
     {
         if(tile[i]!=0) return tile[i];
         // Draw outside only, keeping the small details inside the portrait bright.
-        if(tile[i-3]!=0 || tile[i+3]!=0 || tile[i-3*Samples]!=0 || tile[i+3*Samples]!=0 ||
-           tile[i-2*Samples-2]!=0 || tile[i-2*Samples+2]!=0 ||
-           tile[i+2*Samples-2]!=0 || tile[i+2*Samples+2]!=0) return Ink;
+        if(tile[i-5]!=0 || tile[i+5]!=0 || tile[i-5*Samples]!=0 || tile[i+5*Samples]!=0 ||
+           tile[i-4*Samples-4]!=0 || tile[i-4*Samples+4]!=0 ||
+           tile[i+4*Samples-4]!=0 || tile[i+4*Samples+4]!=0) return Ink;
         return 0;
     }
 
     void Stamp(int col,int row)
     {
-        for(int y=2;y<Size-2;y++)
-            for(int x=2;x<Size-2;x++)
+        for(int y=3;y<Size-3;y++)
+            for(int x=3;x<Size-3;x++)
             {
                 int r=0,g=0,b=0,count=0;
                 for(int k=0;k<4;k++)
@@ -62,22 +66,24 @@ internal sealed class PocketArt
                     b+=c&255;
                     count++;
                 }
-                if(count>0)
-                    pixels[(row*Size+y)*Size*8+col*Size+x]=new Color32(
-                        (byte)(r/count),(byte)(g/count),(byte)(b/count),(byte)(count*255/4));
+                if(count==0) continue;
+                float light=.86f+.18f*y/Size+.055f*(1-x/(float)Size);
+                pixels[(row*Size+y)*Size*8+col*Size+x]=new Color32(
+                        (byte)Mathf.Min(255,r*light/count),(byte)Mathf.Min(255,g*light/count),
+                        (byte)Mathf.Min(255,b*(.07f+.95f*light)/count),(byte)(count*255/4));
             }
     }
 
     void Oval(float x,float y,float w,float h,int c)
     {
-        int end=Mathf.Min(Samples,Mathf.CeilToInt((y+h)*2));
-        for(int j=Mathf.Max(0,(int)((y-h)*2));j<end;j++)
+        int end=Mathf.Min(Samples,Mathf.CeilToInt((y+h)*Scale));
+        for(int j=Mathf.Max(0,(int)((y-h)*Scale));j<end;j++)
         {
-            float fy=(j*.5f+.25f-y)/h;
+            float fy=((j+.5f)/Scale-y)/h;
             if(fy*fy>=1) continue;
             float d=w*Mathf.Sqrt(1-fy*fy);
-            int left=Mathf.Max(0,Mathf.RoundToInt(2*(x-d)));
-            int right=Mathf.Min(Samples,Mathf.RoundToInt(2*(x+d)));
+            int left=Mathf.Max(0,Mathf.RoundToInt(Scale*(x-d)));
+            int right=Mathf.Min(Samples,Mathf.RoundToInt(Scale*(x+d)));
             for(int i=left;i<right;i++) tile[j*Samples+i]=c;
         }
     }
@@ -86,13 +92,13 @@ internal sealed class PocketArt
     {
         float dx=u-x,dy=v-y;
         float scale=1/Mathf.Max(1,dx*dx+dy*dy);
-        int endX=Mathf.Min(Samples,Mathf.CeilToInt((Mathf.Max(x,u)+radius)*2));
-        int endY=Mathf.Min(Samples,Mathf.CeilToInt((Mathf.Max(y,v)+radius)*2));
-        int startX=Mathf.Max(0,(int)((Mathf.Min(x,u)-radius)*2));
-        for(int j=Mathf.Max(0,(int)((Mathf.Min(y,v)-radius)*2));j<endY;j++)
+        int endX=Mathf.Min(Samples,Mathf.CeilToInt((Mathf.Max(x,u)+radius)*Scale));
+        int endY=Mathf.Min(Samples,Mathf.CeilToInt((Mathf.Max(y,v)+radius)*Scale));
+        int startX=Mathf.Max(0,(int)((Mathf.Min(x,u)-radius)*Scale));
+        for(int j=Mathf.Max(0,(int)((Mathf.Min(y,v)-radius)*Scale));j<endY;j++)
             for(int i=startX;i<endX;i++)
             {
-                float a=i*.5f+.25f-x,b=j*.5f+.25f-y;
+                float a=(i+.5f)/Scale-x,b=(j+.5f)/Scale-y;
                 float t=Mathf.Clamp01((dx*a+dy*b)*scale);
                 a-=t*dx;
                 b-=t*dy;
@@ -649,4 +655,5 @@ internal sealed class PocketArt
             Line(24,36,42,18,2,Ink);
         }
     }
+#endif
 }

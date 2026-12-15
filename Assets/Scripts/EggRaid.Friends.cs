@@ -39,7 +39,7 @@ public sealed partial class EggRaid
     int lockedPet=-1;
     GUIStyle bookName, bookLabel;
 
-    static readonly Color MintPaper=new Color32(161,232,197,255), Milk=new Color32(255,253,238,255);
+    static readonly Color MintPaper=new Color32(103,230,183,255), Milk=new Color32(255,253,238,255);
     Rect FriendsButton
     {
         get
@@ -90,7 +90,7 @@ public sealed partial class EggRaid
         friendship[favorite]=Mathf.Min(3,bonds+1);
         SetFriends(false);
         CompanionTrick(action);
-        PlayCue(bonds==2?Cue.Success:Cue.Pickup);
+        PlayCue(bonds==2?Cue.Success:Cue.Pet);
     }
 
     void AnnounceFriend(int icon)
@@ -121,7 +121,7 @@ public sealed partial class EggRaid
 
     void Sticker(Rect rect,int index,bool silhouette=false)
     {
-        if(!pocketArt) pocketArt=PocketArt.Create();
+        if(!pocketArt) pocketArt=PocketArt.Load();
         var tint=GUI.color;
         if(silhouette) GUI.color=new Color(.11f,.23f,.27f,.52f);
         GUI.DrawTextureWithTexCoords(rect,pocketArt,new Rect(index%8/8f,(index/8)/(float)PocketArt.Rows,.125f,1f/PocketArt.Rows));
@@ -137,40 +137,42 @@ public sealed partial class EggRaid
         if(!fresh) return;
         float h=r.height;
         var badge=new Rect(r.xMax+4,r.y,h*3.6f,h);
-        if(expeditionLevel==6) badge.x=r.xMin-badge.width-4;
-        Puff(badge,Milk,h*.4f);
+        if(expeditionLevel==6)
+        {
+            badge.x=r.xMin-badge.width-4;
+            Rect safe=Screen.safeArea;
+            if(badge.x<safe.xMin+16+5.55f*Mathf.Min(ShopRect.height,safe.width/12f))
+                badge.position=new Vector2(GuiRect(SatchelButton).xMax-badge.width,r.yMax+8);
+        }
+        Puff(badge,Milk,h*.4f,interactive:false);
         Sticker(new Rect(badge.x+3,badge.y,h,h),noticePicture);
         JournalText(new Rect(badge.x+h,badge.y,badge.width-h,h),noticePicture>=8?"New picture!":"New friend!",style,JournalInk,
             Mathf.RoundToInt(h*.32f),TextAnchor.MiddleCenter);
     }
 
-    static readonly Color BerryInk=new Color32(66,52,94,255), Honey=new Color32(255,215,101,255),
-        Lilac=new Color32(207,188,255,255), SkyPaper=new Color32(151,225,255,255),
-        RosePaper=new Color32(255,165,186,255), LeafPaper=new Color32(191,237,135,255);
+    static readonly Color BerryInk=new Color32(43,43,78,255), Honey=new Color32(255,199,62,255),
+        Lilac=new Color32(190,166,255,255), SkyPaper=new Color32(115,213,255,255),
+        RosePaper=new Color32(255,140,161,255), LeafPaper=new Color32(191,237,135,255);
     static readonly Color[] BookTabs={RosePaper,SkyPaper,MintPaper};
     static readonly string[] TabTitles={"My pets","Album","Village"};
 
     static Rect Square(Vector2 center,float size)=>new Rect(center.x-size/2,center.y-size/2,size,size);
-    static void Puff(Rect r,Color fill,float radius,bool selected=false)
-    {
-        var shadow=r;
-        shadow.y+=4;
-        JournalBox(shadow,new Color(.22f,.12f,.32f,.24f),radius);
-        JournalBox(r,selected?BerryInk:Color.Lerp(fill,BerryInk,.36f),radius);
-        JournalBox(InsetJournal(r,3),selected?Honey:Color.white,radius-3);
-        JournalBox(InsetJournal(r,selected?7:5),fill,radius-(selected?7:5));
-    }
-
-    void BookText(Rect r,string label,int size=19)
+    readonly GUIContent bookCaption=new GUIContent();
+    void BookText(Rect r,string label,int size=19,Color? color=null)
     {
         if(bookLabel==null)
         {
-            bookLabel=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontStyle=FontStyle.Bold,
+            bookLabel=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,font=titleFont,fontStyle=FontStyle.Normal,
                 padding=new RectOffset(),richText=false,wordWrap=false,clipping=TextClipping.Clip};
             bookLabel.normal.textColor=BerryInk;
         }
+        if(r.width<=0 || size<=0 || Event.current.type!=EventType.Repaint) return;
+        bookLabel.normal.textColor=color??BerryInk;
         bookLabel.fontSize=size;
-        GUI.Label(r,label,bookLabel);
+        bookCaption.text=label;
+        float width=bookLabel.CalcSize(bookCaption).x;
+        if(width>r.width) bookLabel.fontSize=Mathf.Max(1,Mathf.FloorToInt(size*r.width/width));
+        GUI.Label(r,bookCaption,bookLabel);
     }
 
     bool PictureButton(Rect r,int icon,Color fill,string label=null)
@@ -196,7 +198,7 @@ public sealed partial class EggRaid
         GUI.matrix=Matrix4x4.TRS(bounds.position,Quaternion.identity,Vector3.one*(bounds.width/900));
         try
         {
-            Puff(new Rect(0,0,900,500),Color.Lerp(Milk,BookTabs[friendPage],.28f),35);
+            MenuPanel(new Rect(0,0,900,500),BookTabs[friendPage]);
             for(int i=0;i<3;i++)
             {
                 bool active=friendPage==i;
@@ -208,6 +210,7 @@ public sealed partial class EggRaid
                 if(GUI.Button(r,GUIContent.none,GUIStyle.none))
                 {
                     GUI.FocusControl(null);
+                    PlayCue(Cue.Tap);
                     friendPage=i;
                     lockedPet=-1;
                     lessonStart=Time.unscaledTime;
@@ -255,6 +258,12 @@ public sealed partial class EggRaid
             Puff(r,paper,24,selected);
             var center=r.center-Vector2.up*11;
             float size=selected && found?93+3*Mathf.Sin(Time.unscaledTime*3):88;
+            if(found)
+            {
+                JournalBox(Square(center,83),new Color(1,1,1,.48f),42);
+                Sticker(Square(center+new Vector2(-51,-16),17),69);
+                Sticker(Square(center+new Vector2(47,16),13),69);
+            }
             Sticker(Square(center,size),i+(album?8:0),!found);
             if(album)
             {
@@ -328,7 +337,9 @@ public sealed partial class EggRaid
             foreach(var state in new[]{bookName.normal,bookName.focused,bookName.hover,bookName.active})
             {
                 state.background=null;
+#if UNITY_EDITOR
                 state.scaledBackgrounds=System.Array.Empty<Texture2D>();
+#endif
                 state.textColor=BerryInk;
             }
         }
@@ -371,6 +382,7 @@ public sealed partial class EggRaid
             if(active) Sticker(new Rect(r.xMax-39,r.y+3,36,36),33);
             if(GUI.Button(r,GUIContent.none,GUIStyle.none))
             {
+                PlayCue(Cue.Tap);
                 brush=item;
                 villageLesson=false;
             }

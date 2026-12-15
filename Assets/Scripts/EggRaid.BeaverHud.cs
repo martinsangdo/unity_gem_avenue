@@ -5,7 +5,7 @@ public sealed partial class EggRaid
     enum JournalPicture { Ferry, Bag, Paddle, Bell, Ring, Hat, Coin, Check }
     Texture2D beaverJournal;
     bool satchelOpen;
-    GUIStyle journalLabel;
+    GUIStyle journalLabel,riverNotice;
     static readonly Color JournalInk=new Color32(42,65,60,255), JournalPaper=new Color32(255,241,202,255),
         JournalEdge=new Color32(189,149,96,255), JournalTeal=new Color32(35,94,85,255);
 
@@ -44,14 +44,16 @@ public sealed partial class EggRaid
     void DrawRiverCard(Rect safe,float h,GUIStyle style)
     {
         float unit=Mathf.Min(h,safe.width/12f);
+        if(satchelOpen) unit=Mathf.Min(unit,(SatchelPanel.xMin-safe.xMin-18)/5.55f);
         Rect card=new Rect(safe.x+10,Screen.height-safe.yMax+9,unit*5.55f,unit*1.55f);
-        Puff(card,Milk,unit*.42f);
+        Puff(card,Milk,unit*.42f,true,false);
         Rect ferry=new Rect(card.x+unit*.10f,card.y+unit*.13f,unit*1.35f,unit*1.35f);
         JournalArt(ferry,JournalPicture.Ferry);
         float x=card.x+unit*1.50f;
-        bool choosing=Stage==1 && !holdingParcel;
+        bool choosing=Stage==1 && !holdingParcel && Discovery.Aboard;
+        bool boarding=(Stage==1 || Stage==2) && !holdingParcel && !Discovery.Aboard && runner.position.z<8;
         string instruction=Stage==3 ? "Ferry complete" : holdingParcel ? "Fit it to the ferry" :
-            choosing ? "Choose a landing" : ParcelName;
+            boarding ? "Board the ferry" : choosing ? "Choose a landing" : ParcelName;
         JournalText(new Rect(x,card.y+unit*.11f,card.xMax-x-5,unit*.46f),instruction,style,
             JournalInk,Mathf.RoundToInt(unit*.32f),TextAnchor.MiddleLeft);
         for(int i=0;i<3;i++)
@@ -84,8 +86,11 @@ public sealed partial class EggRaid
             JournalText(new Rect(card.xMax-unit*1.22f,card.y+unit*.6f,unit*1.04f,unit*.77f),
                 Stage+"/3",style,JournalTeal,Mathf.RoundToInt(unit*.32f),TextAnchor.MiddleCenter);
         if(Time.time<messageUntil && (Stage==3 || deliveryMessage.StartsWith("Dropped ")))
-            HudText(new Rect(card.x,card.yMax+4,safe.width*.72f,h*.58f),deliveryMessage,
-                new GUIStyle(style){alignment=TextAnchor.MiddleLeft,fontSize=Mathf.RoundToInt(h*.32f)},Color.white);
+        {
+            riverNotice??=new GUIStyle(style){alignment=TextAnchor.MiddleLeft};
+            riverNotice.fontSize=Mathf.RoundToInt(unit*.32f);
+            HudText(new Rect(card.x,card.yMax+4,safe.width*.72f,h*.58f),deliveryMessage,riverNotice,Color.white);
+        }
     }
 
     void DrawRiverSatchel()
@@ -125,7 +130,7 @@ public sealed partial class EggRaid
     void DrawOpenSatchel(GUIStyle style)
     {
         var panel=GuiRect(SatchelPanel);
-        Puff(panel,JournalPaper,ShopRect.height*.48f);
+        MenuPanel(panel,Honey);
         float size=ShopRect.height;
         JournalArt(new Rect(panel.x+7,panel.y+5,size*.9f,size*.9f),JournalPicture.Bag);
         JournalArt(new Rect(panel.x+size*1.04f,panel.y+size*.29f,size*.52f,size*.52f),JournalPicture.Coin);

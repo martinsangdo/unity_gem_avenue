@@ -9,6 +9,7 @@ internal sealed partial class DiscoveryTrail
     readonly TrailSignal[] riverSigns=new TrailSignal[3];
     readonly Vector3[] stumps={P(-10.5f,5.6f),P(-8.7f,13.75f),P(8.9f,12.5f)};
     bool aboard;
+    public bool Aboard=>aboard;
     float parade,firstFall;
     bool felling,celebrate,finishRide;
     static Color Wood=>Ink("88583B");
@@ -180,9 +181,14 @@ internal sealed partial class DiscoveryTrail
             next.x=stumps[1].x+.72f;
         next.y=mooring.y;
         boat.position=next;
-        bool home=next.z<2.14f && Mathf.Abs(next.x)<1.55f && delta.z<0;
+        // Sliding along a bank can enter a berth too. Only trigger on entry
+        // so steering sideways away from the departure dock remains possible.
+        bool sideways=Mathf.Abs(delta.x)>Mathf.Abs(delta.z);
+        bool home=next.z<2.14f && Mathf.Abs(next.x)<1.55f &&
+            (delta.z<0 || sideways && Mathf.Abs(from.x)>=1.55f);
         int side=next.x<0?-1:1;
-        bool landing=next.z>9.6f && Mathf.Abs(next.x-side*8)<2 && delta.z>0;
+        bool landing=next.z>9.6f && Mathf.Abs(next.x-side*8)<=2 &&
+            (delta.z>0 || sideways && Mathf.Abs(from.x-side*8)>2);
         if(home || landing)
         {
             aboard=false;

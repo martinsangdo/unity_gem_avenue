@@ -3,9 +3,6 @@ using UnityEngine.SceneManagement;
 
 public sealed partial class EggRaid
 {
-    enum Cue { Pickup, Lost, Success }
-    readonly AudioClip[] cues=new AudioClip[3];
-    AudioSource effects;
     bool soundOn, showMinimap, settingsOpen, confirmingReset;
     float timeScaleBeforeSettings;
 
@@ -15,7 +12,7 @@ public sealed partial class EggRaid
         {
             Rect safe=Screen.safeArea;
             float h=ShopRect.height;
-            return new Rect(safe.xMin+12,safe.yMax-h*2.65f-8,h*2.3f,h);
+            return new Rect(safe.xMin+12,safe.yMax-h*2.65f-8,h*2.74f,h);
         }
     }
 
@@ -23,18 +20,7 @@ public sealed partial class EggRaid
     {
         soundOn=PlayerPrefs.GetInt(saveKey+".Sound",1)!=0;
         showMinimap=PlayerPrefs.GetInt(saveKey+".Minimap",1)!=0;
-        view.gameObject.AddComponent<AudioListener>();
-        effects=gameObject.AddComponent<AudioSource>();
-        effects.playOnAwake=false;
-        effects.spatialBlend=0;
-        effects.mute=!soundOn;
-        foreach(Cue cue in System.Enum.GetValues(typeof(Cue)))
-            cues[(int)cue]=Resources.Load<AudioClip>("Sounds/"+cue);
-    }
-
-    void PlayCue(Cue cue)
-    {
-        if(soundOn && effects && cues[(int)cue]) effects.PlayOneShot(cues[(int)cue]);
+        InitializeAudio();
     }
 
     void SetSettingsOpen(bool open)
@@ -98,11 +84,10 @@ public sealed partial class EggRaid
                 break;
             case ShopAction.Sound:
                 soundOn=!soundOn;
-                effects.Stop();
-                effects.mute=!soundOn;
+                UpdateSoundSwitch();
                 PlayerPrefs.SetInt(saveKey+".Sound",soundOn?1:0);
                 PlayerPrefs.Save();
-                PlayCue(Cue.Pickup);
+                PlayCue(Cue.Tap);
                 break;
             case ShopAction.Minimap:
                 showMinimap=!showMinimap;
@@ -149,9 +134,9 @@ public sealed partial class EggRaid
         JournalBox(new Rect(0,0,Screen.width,Screen.height),new Color(.09f,.06f,.22f,.68f),0);
         var title=GuiRect(SettingsRow(0));
         float h=title.height;
-        Puff(GuiRect(ManagerRect),Color.Lerp(Milk,confirmingReset?RosePaper:Lilac,.26f),h*.53f);
+        MenuPanel(GuiRect(ManagerRect),confirmingReset?RosePaper:SkyPaper);
         Sticker(new Rect(title.x,title.y,h,h),confirmingReset?55:40);
-        BookText(title,confirmingReset?"Erase everything?":"Settings",Mathf.RoundToInt(h*.43f));
+        MenuTitle(title,confirmingReset?"Erase everything?":"Settings",confirmingReset);
 
         void Row(int index,string label,int icon,Color fill)
         {
@@ -165,7 +150,8 @@ public sealed partial class EggRaid
             Row(index,label,icon,on?SkyPaper:Milk);
             var row=GuiRect(SettingsRow(index));
             var track=new Rect(row.xMax-h*1.55f,row.center.y-h*.3f,h*1.3f,h*.6f);
-            JournalBox(track,on?JournalTeal:BerryInk,h*.3f);
+            JournalBox(track,BerryInk,h*.3f);
+            JournalBox(InsetJournal(track,h*.032f),on?JournalTeal:Lilac,h*.27f);
             var knob=Square(new Vector2(on?track.xMax-h*.3f:track.x+h*.3f,track.center.y),h*.52f);
             JournalBox(knob,Milk,h*.26f);
             Sticker(knob,on?33:34);

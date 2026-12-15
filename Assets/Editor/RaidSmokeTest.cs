@@ -100,7 +100,7 @@ public static class RaidSmokeTest
             }
             var home=runner.position;
             var nest=GameObject.Find("Nest").transform.position;
-            if(!Resources.Load<Texture2D>("GuidePictures")) throw new Exception("Missing picture guide atlas");
+            if(!Resources.Load<Texture2D>("PocketStickers")) throw new Exception("Missing picture guide atlas");
             var maps=Resources.Load<Texture2D>("DestinationMaps");
             if(!maps || maps.format==TextureFormat.Alpha8 || maps.width%8!=0)
                 throw new Exception("Destination popup requires a color atlas with eight equal map cells");

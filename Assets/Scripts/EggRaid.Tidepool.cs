@@ -61,7 +61,7 @@ public sealed partial class EggRaid
         if(!Application.isEditor && mesh.isReadable) mesh.UploadMeshData(true);
         obj.AddComponent<MeshFilter>().sharedMesh=mesh;
         var renderer=obj.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial=islandMaterial;
+        renderer.sharedMaterial=Resources.Load<Material>("BiomeGround");
         renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 
@@ -97,8 +97,8 @@ public sealed partial class EggRaid
             paintedSky.material=Resources.Load<Material>("AspenSky");
         }
         paintedSky.enabled=expeditionLevel!=8;
-        // Let reflected river light soften the shade under the ferry canopy.
-        sun.shadowStrength=CurrentLevel==6 ? .38f : .55f;
+        LightRegion(CurrentLevel);
+        SelectTheme();
         if(QualitySettings.GetQualityLevel()>=2)
         {
             air??=new RegionAir(transform);
@@ -169,7 +169,10 @@ public sealed partial class EggRaid
                 finds[i].rotation=i==0 ? Quaternion.Euler(8,22,-14) : Quaternion.Euler(0,Time.time*36,0);
             }
         }
-        if(islands.HitByWildlife(carried,runner.position))
+        bool warning=islands.ActiveAttacker;
+        bool hit=islands.HitByWildlife(carried,runner.position);
+        if(!warning && islands.ActiveAttacker) PlayCue(Cue.Alert);
+        if(hit)
         {
             finds[carried].position=Treasures.Sites[carried]+Vector3.up;
             carried=-1;
@@ -217,7 +220,7 @@ public sealed partial class EggRaid
             var rect=new Rect(left+(x+32-width/2)*unit,top+(24-z-depth/2)*unit,width*unit,depth*unit);
             JournalBox(rect,color,Mathf.Min(rect.width,rect.height)*.21f);
         }
-        Puff(new Rect(left-5,top-5,104*unit+10,48*unit+10),ocean,10*unit+5);
+        Puff(new Rect(left-5,top-5,104*unit+10,48*unit+10),ocean,10*unit+5,interactive:false);
         for(int i=0;i<3;i++) Tile(-15+35*i,0,29,44,LeafPaper);
         for(int i=0;i<2;i++)
         {

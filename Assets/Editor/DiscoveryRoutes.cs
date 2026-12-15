@@ -31,7 +31,8 @@ public static class DiscoveryRoutes
         try
         {
             CheckTrips(raid);
-            Debug.Log("DISCOVERY ROUTES PASSED: nine half-stick deliveries, three captures and retries, ferry choice, downhill sliding, orchestra responses.");
+            CheckTrips(raid,true);
+            Debug.Log("DISCOVERY ROUTES PASSED: both ferry orders and reloads, half-stick deliveries, captures and retries, downhill braking, orchestra responses.");
             EditorApplication.Exit(0);
         }
         catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
@@ -43,7 +44,7 @@ public static class DiscoveryRoutes
         }
     }
 
-    public static void CheckTrips(EggRaid raid)
+    public static void CheckTrips(EggRaid raid,bool bellFirst=false)
     {
         Type game=typeof(EggRaid);
         object Field(string name)=>game.GetField(name,Fields).GetValue(raid);
@@ -55,7 +56,7 @@ public static class DiscoveryRoutes
         Call("LoadProgress");Call("ApplyRegion");
         void Require(bool condition,string msg)
         { if(!condition) throw new Exception(msg+" at "+runner.position); }
-        for(int level=6;level<=8;level++)
+        for(int level=6;level<=(bellFirst?6:8);level++)
         {
             if(level>6) Call("SailTo",level);
             Require((int)Field("expeditionLevel")==level,"Failed to enter level "+level);
@@ -129,7 +130,18 @@ public static class DiscoveryRoutes
                     }
                     else
                     {
-                        int side=s==1?1:-1;
+                        int side=(s==1 ? 1 : -1)*(bellFirst ? -1 : 1);
+                        // Reach the bank first, then slide sideways into the berth.
+                        Walk(0,3.2f);
+                        for(int i=0;i<60;i++) Step(Vector3.forward);
+                        bool Riding()=>(bool)type.GetProperty("Aboard").GetValue(map);
+                        Require(Riding(),"Ferry did not board");
+                        for(int i=0;i<75 && Riding();i++) Step(Vector3.right*side - Vector3.forward*(s==2?.01f:0));
+                        Require(!Riding() && runner.position.x*side>6,"Missed sideways island landing");
+                        for(int i=0;i<80;i++) Step(Vector3.back);
+                        Require(Riding(),"Ferry did not reboard");
+                        for(int i=0;i<75 && Riding();i++) Step(Vector3.left*side + Vector3.forward*(s==2?.01f:0));
+                        Require(!Riding() && runner.position.z<1,"Missed sideways home landing");
                         void Fetch()
                         {
                             FerryOut(side);
@@ -146,13 +158,13 @@ public static class DiscoveryRoutes
                             Require(Held(),"Ferry find unavailable");
                         }
                         Fetch();
-                        if(s==1)
+                        if(side>0)
                         {
                             Walk(12,15);Walk(9,15);Walk(8.3f,12.5f,true);
                             WaitForCapture(s);
                             Fetch();Walk(11.8f,15);Walk(11.8f,12);
                         }
-                        if(s==2)
+                        if(side<0)
                         {
                             // The broad stump on the east side is outside the crown.
                             Walk(-8,15);Walk(-9.47f,13.65f);
@@ -160,7 +172,18 @@ public static class DiscoveryRoutes
                             Walk(-8.7f,13.65f);Walk(-8.7f,11.1f);
                         }
                         FerryBack(side);
-                        Require((int)type.GetProperty("PartsMask").GetValue(map)==(s==1?5:7),"Lost ferry fitting choice");
+                        int expected=s==2 ? 7 : bellFirst ? 3 : 5;
+                        Require((int)type.GetProperty("PartsMask").GetValue(map)==expected,"Lost ferry fitting choice");
+                        if(s==1)
+                        {
+                            Call("LoadProgress");
+                            Call("ApplyRegion");
+                            map=Field("trail");
+                            root=(Transform)Field("trailRoot");
+                            bank=(int[])Field("deliveries");
+                            Require(bank[3]==2 && (int)type.GetProperty("PartsMask").GetValue(map)==expected,
+                                "Ferry fitting lost on reload");
+                        }
                     }
                 }
                 else if(level==7)
@@ -184,6 +207,9 @@ public static class DiscoveryRoutes
                         Walk(4,28);Walk(0,24);Walk(4,21);Walk(7,18);Walk(3.8f,17);Walk(3.6f,16.25f);
                         WaitForClearCycle("Puff crossing");
                         Walk(5.1f,13);Walk(6,9.25f);
+                        Vector3 stopped=runner.position;
+                        for(int frame=0;frame<25;frame++) Step(Vector3.zero);
+                        Require(Held() && Vector3.Distance(stopped,runner.position)<.01f,"Drift in snow pocket");
                         WaitForClearCycle("Penguin lane");
                         Walk(6,5);Walk(0,0);
                     }

@@ -87,7 +87,10 @@ public sealed partial class EggRaid
             SaveProgress();
         }
         else if(Discovery!=null && Discovery.CanPlay(Stage,holdingParcel,runner.position))
+        {
             Discovery.Play(Stage,holdingParcel,(int)action-(int)ShopAction.Drum,soundOn);
+            if(soundOn) DuckMusic(1.25f);
+        }
     }
 
     void DiscoveryPicture(Rect rect,int index)

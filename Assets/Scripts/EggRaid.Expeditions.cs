@@ -90,10 +90,10 @@ public sealed partial class EggRaid
     {
         JournalBox(new Rect(0,0,Screen.width,Screen.height),new Color(.09f,.06f,.22f,.68f),0);
         Rect header=GuiRect(RouteRow(0)), close=GuiRect(RouteRow(9));
-        Puff(GuiRect(ManagerRect),Color.Lerp(Milk,SkyPaper,.35f),header.height*.52f);
-        JournalArt(new Rect(header.x,header.y,header.height,header.height),JournalPicture.Ferry);
-        header.xMin+=header.height;
-        BookText(header,"Where shall we sail?",Mathf.RoundToInt(header.height*.41f));
+        MenuPanel(GuiRect(ManagerRect),SkyPaper);
+        Picture(new Rect(header.x,header.y,header.height,header.height),GuideIcon.Ferry);
+        header.xMax=close.xMax;
+        MenuTitle(header,"Where shall we sail?");
         Puff(close,RosePaper,close.height*.45f);
         Sticker(InsetJournal(close,close.height*.16f),34);
 
@@ -104,7 +104,7 @@ public sealed partial class EggRaid
             Rect card=GuiRect(RouteRow(level));
             float w=card.width, h=card.height;
             Color fill=here?Honey:open?Color.Lerp(Milk,TrailFlower(level),.48f):new Color32(225,222,237,255);
-            Puff(card,fill,h*.15f,here);
+            Puff(card,fill,h*.15f,here,open && !here);
             if(destinationMaps)
             {
                 float aspect=destinationMaps.width/(float)(RegionNames.Length*destinationMaps.height);
@@ -113,15 +113,16 @@ public sealed partial class EggRaid
                 GUI.DrawTextureWithTexCoords(map,destinationMaps,new Rect((level-1)/8f,0,.125f,1));
             }
             var badge=new Rect(card.x+w*.055f,card.y+h*.055f,h*.2f,h*.2f);
-            JournalBox(badge,Milk,badge.height*.5f);
+            JournalBox(InsetJournal(badge,-h*.012f),BerryInk,badge.height);
+            JournalBox(badge,here?Honey:Milk,badge.height*.5f);
             BookText(badge,level.ToString(),Mathf.RoundToInt(h*.13f));
             BookText(new Rect(card.x,card.y+h*.55f,w,h*.16f),RegionNames[level-1],Mathf.RoundToInt(w*.092f));
 
             var strip=new Rect(card.x+w*.08f,card.y+h*.72f,w*.84f,h*.22f);
-            JournalBox(strip,here?Milk:open?MintPaper:Milk,strip.height*.5f);
+            JournalBox(strip,here?Milk:open?MintPaper:new Color32(245,244,252,255),strip.height*.5f);
             var icon=Square(new Vector2(strip.x+strip.height*.58f,strip.center.y),strip.height*.96f);
             if(here || !open) Sticker(icon,here?48:47);
-            else JournalArt(icon,JournalPicture.Ferry);
+            else Picture(icon,GuideIcon.Ferry);
             strip.xMin=icon.xMax;
             if(!open && level==3)
             {
@@ -191,6 +192,7 @@ public sealed partial class EggRaid
         if(trail is CalderaTrail caldera && caldera.OpenWallMask!=calderaWalls)
         {
             calderaWalls=caldera.OpenWallMask;
+            PlayCue(Cue.Rock);
             SaveProgress();
         }
         if(stage==3) return;
@@ -201,7 +203,11 @@ public sealed partial class EggRaid
             bool exposed=stage==2 && holdingParcel && (expeditionLevel==3 ? p.x>22.5f && p.x<25.5f : p.z>36 && p.z<47);
             if(exposed)
             {
-                if(!pursuer.Actor.gameObject.activeSelf) pursuer.Begin(p,trail.Goal(stage),stage);
+                if(!pursuer.Actor.gameObject.activeSelf)
+                {
+                    pursuer.Begin(p,trail.Goal(stage),stage);
+                    PlayCue(Cue.Alert);
+                }
                 caughtByPursuer=pursuer.Tick(dt,p,trail.IsChaseSheltered(p,stage));
             }
             else pursuer.Leave(dt,p);

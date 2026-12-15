@@ -181,17 +181,10 @@ public static class FriendsCheck
             if(frame<18)
             {
                 Set("friendPage",frame/6);
-                if(frame==3 && !(Texture2D)Get("pocketArt"))
-                {
-                    // A batch Editor may skip OnGUI entirely. Exercise the sticker bake separately.
-                    var art=typeof(EggRaid).Assembly.GetType("PocketArt").GetMethod("Create");
-                    Set("pocketArt",art.Invoke(null,null));
-                    Debug.Log("Batch skipped OnGUI, baked stickers directly.");
-                }
                 if(frame==4)
                 {
                     var atlas=(Texture2D)Get("pocketArt");
-                    Require(atlas && atlas.width==512 && atlas.height==448,"56 book and HUD stickers");
+                    Require(atlas && atlas.width==896 && atlas.height==1008 && atlas.mipmapCount>1,"72 mipmapped book, guide and HUD stickers");
                     if(Environment.GetEnvironmentVariable("SUNEGG_STICKERS") is string output)
                     {
                         var rt=RenderTexture.GetTemporary(atlas.width,atlas.height);

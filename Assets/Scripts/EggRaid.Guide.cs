@@ -2,10 +2,9 @@ using UnityEngine;
 
 public sealed partial class EggRaid
 {
-    // Left-to-right cells in Resources/GuidePictures.
+    // The same illustrated cues are used in the HUD, the book and the world.
     enum GuideIcon { Egg, Treasure, Home, Ferry, Feather, Shell, Arrow, Danger, Pearl, Fossil, Compass, Wait }
-    const int GuidePictures=12;
-    Texture2D guideAtlas, discoveryPictures;
+    Texture2D discoveryPictures;
     Transform chargeLane;
     static readonly GuideIcon[] TreasurePictures={GuideIcon.Treasure,GuideIcon.Pearl,GuideIcon.Fossil,GuideIcon.Compass};
 
@@ -13,7 +12,7 @@ public sealed partial class EggRaid
     {
         beaverJournal=Resources.Load<Texture2D>("BeaverJournal");
         discoveryPictures=Resources.Load<Texture2D>("DiscoveryPictures");
-        guideAtlas=Resources.Load<Texture2D>("GuidePictures");
+        pocketArt=PocketArt.Load();
         destinationMaps=Resources.Load<Texture2D>("DestinationMaps");
         var marks=new DioramaMesh();
         for(float z=.5f;z<CoralReach;z+=1f)
@@ -86,7 +85,7 @@ public sealed partial class EggRaid
 
     void Picture(Rect rect,GuideIcon icon)
     {
-        GUI.DrawTextureWithTexCoords(rect,guideAtlas,new Rect((int)icon/(float)GuidePictures,0,1f/GuidePictures,1));
+        Sticker(rect,56+(int)icon);
     }
 
     void WorldPicture(Vector3 at,GuideIcon icon,float size)
@@ -158,11 +157,11 @@ public sealed partial class EggRaid
         float textWidth=guideLabel.CalcSize(guideCaption).x;
         float width=Mathf.Min(safe.width*.68f-10,2.46f*h+Mathf.Max(2.5f*h,textWidth+4));
         var card=new Rect(safe.x+10,Screen.height-safe.yMax+5,width,h*1.3f);
-        Puff(card,Milk,h*.48f);
+        Puff(card,Milk,h*.48f,true,false);
         var arrow=Square(new Vector2(card.x+h*.62f,card.center.y),h*.77f);
         var goal=Square(new Vector2(card.x+h*1.67f,card.center.y),h*.97f);
-        JournalBox(InsetJournal(arrow,-h*.1f),SkyPaper,h*.5f);
-        JournalBox(InsetJournal(goal,-h*.015f),icon==GuideIcon.Home?MintPaper:Honey,h*.5f);
+        JournalBox(InsetJournal(arrow,-h*.09f),BerryInk,h*.5f);
+        JournalBox(InsetJournal(goal,-h*.015f),icon==GuideIcon.Home?MintPaper:new Color32(255,225,145,255),h*.5f);
         var direction=GuideBearingTarget(target)-runner.position;
         if(direction.sqrMagnitude>.42f)
         {
@@ -183,13 +182,15 @@ public sealed partial class EggRaid
 
         // The sockets keep their original order even if the child picks a different nest first.
         int slots=OnTrail ? 3 : 4;
+        var lineStart=label.x+h*.27f;
+        JournalBox(new Rect(lineStart,card.y+h*.85f,h*.62f*(slots-1),h*.08f),new Color32(183,157,133,255),0);
         for(int i=0;i<slots;i++)
         {
             bool done=OnTrail ? i<Stage : tierCounts[(atSea?4:0)+i]>0;
             var center=new Vector2(label.x+h*(.27f+i*.62f),card.y+h*.89f);
             var socket=Square(center,h*.54f);
-            JournalBox(socket,done?JournalTeal:Lilac,h*.27f);
-            JournalBox(Square(center,h*.44f),done?MintPaper:Milk,h*.22f);
+            JournalBox(socket,done?JournalTeal:new Color32(183,157,133,255),h*.27f);
+            JournalBox(Square(center,h*.44f),done?MintPaper:new Color32(244,229,205,255),h*.22f);
             if(!done) continue;
             if(!OnTrail) Sticker(socket,(atSea?4:0)+i);
             else if(Discovery!=null && discoveryPictures) DiscoveryPicture(socket,(expeditionLevel-6)*3+i);
@@ -199,7 +200,7 @@ public sealed partial class EggRaid
 
     void DrawGuide(Rect safe,float h,GUIStyle style)
     {
-        if(!guideAtlas || !runner) return;
+        if(!pocketArt || !runner) return;
         if(expeditionLevel==6) { DrawRiverCard(safe,h,style); return; }
         GetGuide(out Vector3 target,out GuideIcon icon,out string caption);
         float size=h*.94f;

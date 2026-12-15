@@ -11,7 +11,7 @@ Shader "Sunegg/Fresh Water"
             #include "UnityCG.cginc"
             #include "StoryMist.cginc"
             float3 _CourierFoot;
-            half3 _StoryMist;
+            half3 _StoryMist, _KeyLight;
             struct Output
             {
                 float4 pos:SV_POSITION;
@@ -40,7 +40,7 @@ Shader "Sunegg/Fresh Water"
                     phase=p.z*6+p.x*1.4+sin(p.x*3+t*.8)-t*1.5;
                 half detail=1-smoothstep(.35,2,fwidth(phase));
                 half glint=smoothstep(.66,.99,sin(phase));
-                half3 water=i.tint.rgb+detail*(.035*sin(phase*.5)+glint*.17);
+                half3 water=i.tint.rgb*lerp(half3(1,1,1),_KeyLight,.52h)+detail*(.035*sin(phase*.5)+glint*.17);
                 half haze=smoothstep(27,91,-UnityWorldToViewPos(p).z)*.54h;
                 return fixed4(lerp(water,_StoryMist,StoryVeil(p-_CourierFoot,haze)),1);
             }

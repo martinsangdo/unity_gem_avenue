@@ -8,6 +8,7 @@ internal sealed partial class DiscoveryTrail
     readonly Transform[] orchestra=new Transform[3];
     TrailSignal caveSign;
     AudioSource instruments;
+    public void StopInstruments() { if(instruments) instruments.Stop(); }
     AudioClip[] notes;
     float lastPlayed=-10,rollStart=-10;
     readonly float[] beat={-10,-10,-10};

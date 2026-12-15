@@ -39,7 +39,7 @@ public sealed partial class EggRaid
                 builtPlots[i]=villagePlots[i];
                 villageToys[i]=VillageArt.Build(scenery,PlotCenter(i),builtPlots[i],islandMaterial,villageBuildings);
             }
-            scenery.Finish("Village gardens",islandMaterial,villageBuildings);
+            scenery.Finish("Village gardens",Resources.Load<Material>("BiomeGround"),villageBuildings);
         }
 
         AssignResidents();

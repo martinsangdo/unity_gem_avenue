@@ -144,6 +144,9 @@ public sealed partial class EggRaid : MonoBehaviour
     void Purchase(ShopAction action)
     {
         if(action==ShopAction.None) return;
+        if(action!=ShopAction.Sound && action!=ShopAction.Base && action!=ShopAction.Speed &&
+            (action<ShopAction.Drum || action>ShopAction.Chime) &&
+            (action<ShopAction.Route1 || action>ShopAction.Route8)) PlayCue(Cue.Tap);
         if(action==ShopAction.Friends) { SetFriends(true); return; }
         if(action==ShopAction.Satchel)
         {
@@ -204,6 +207,7 @@ public sealed partial class EggRaid : MonoBehaviour
         if(baseLevel>=MaxBaseLevel || coins<BaseCost) return;
         coins-=BaseCost;
         baseLevel++;
+        PlayCue(Cue.Upgrade);
         RefreshDisplay();
         SaveProgress();
     }
@@ -244,7 +248,7 @@ public sealed partial class EggRaid : MonoBehaviour
         get
         {
             Rect safe = Screen.safeArea;
-            float height = Mathf.Clamp(safe.height * .054f, 44, 76);
+            float height = Mathf.Clamp(safe.height * .068f, 44, 84);
             return new Rect(safe.xMax - height*2.9f - 12, safe.yMin + 12, height*2.9f, height);
         }
     }
@@ -324,6 +328,7 @@ public sealed partial class EggRaid : MonoBehaviour
     {
         if (!ready || suspended == paused) return;
         suspended = paused;
+        SuspendAudio(paused);
         if (paused) SaveProgress();
     }
 
@@ -338,6 +343,7 @@ public sealed partial class EggRaid : MonoBehaviour
         if (speedLevel >= MaxSpeedLevel || coins < UpgradeCost) return;
         coins -= UpgradeCost;
         speedLevel++;
+        PlayCue(Cue.Upgrade);
         SaveProgress();
     }
 
@@ -367,6 +373,7 @@ public sealed partial class EggRaid : MonoBehaviour
 
     void Start()
     {
+        titleFont=Resources.Load<Font>("SuneggRounded");
         splashIcon = Resources.Load<Texture2D>("SplashIcon");
         Input.simulateMouseWithTouches = false;
         Application.targetFrameRate = 60;
@@ -472,7 +479,7 @@ public sealed partial class EggRaid : MonoBehaviour
             Time.timeScale=timeScaleBeforeSettings;
             Input.simulateMouseWithTouches=false;
         }
-        if(pocketArt) Destroy(pocketArt);
+        ClearFrames();
         ReleaseSettings();
         if (islandMaterial) Destroy(islandMaterial);
         if (characterMaterial) Destroy(characterMaterial);
@@ -577,6 +584,7 @@ public sealed partial class EggRaid : MonoBehaviour
     {
         if (Input.GetKeyDown(KeyCode.Escape) && HandleBack()) return;
         if (!ready || suspended || splashIcon && Time.realtimeSinceStartupAsDouble < splashEndsAt) return;
+        TickMusic(Time.unscaledDeltaTime);
         if(friendsOpen) return;
         bool wasInSettings=settingsOpen || routeMenu || satchelOpen;
         Vector2 axis=ReadMovement();
@@ -601,6 +609,7 @@ public sealed partial class EggRaid : MonoBehaviour
             floor=.045f*(1-Mathf.SmoothStep(0,1,edge/.25f))
                 +.099f*(1-Mathf.SmoothStep(0,1,(local.magnitude-1.55f)/.2f));
         }
+        SoundMovement(distance,effort);
         avatar.Animate(distance,effort,phase==Phase.Carrying || carried>=0 || holdingParcel,floor);
         sails.Rotate(0,0,Time.deltaTime*35);
         if(OnTrail) StepTrail(Time.deltaTime); else if(atSea) StepHunt(); else StepRaid(Time.deltaTime);
@@ -673,6 +682,7 @@ public sealed partial class EggRaid : MonoBehaviour
         Vector3 towardRunner = runner.position - guard.position;
         coralHeading = towardRunner.sqrMagnitude > .00001f ? towardRunner.normalized : coralMotion.transform.forward;
         coralAttack = CoralAttack.Windup;
+        PlayCue(Cue.Coral);
         coralTimeLeft = CoralWindup;
         coralMotion.SetWindup(coralHeading, 0f);
     }
@@ -774,6 +784,7 @@ public sealed partial class EggRaid : MonoBehaviour
             {
                 if(activeTier==CoralTier) coralMotion.EndWindup();
                 phase=Phase.Hatching;
+                PlayCue(Cue.Crack);
                 timer=0;
                 egg.position=home+Vector3.up;
             }
@@ -802,7 +813,7 @@ public sealed partial class EggRaid : MonoBehaviour
                     recentSlots[(hatched-1)%recentSlots.Length]=activeTier;
                     if(!customDisplay) ShowPet(hatched);
                 }
-                PlayCue(Cue.Success);
+                PlayCue(Cue.Hatch);
                 n.readyAt=now+n.respawnSeconds*1000L;
                 egg.gameObject.SetActive(n.respawnSeconds==0);
                 egg.rotation=Quaternion.identity;
@@ -939,17 +950,18 @@ public sealed partial class EggRaid : MonoBehaviour
 
         Vector2 center=StickHome;
         float radius=StickRadius;
-        Disc(center,radius*.9f,new Color(1,.97f,.83f,.86f));
-        Disc(center,radius*.83f,new Color(.18f,.13f,.35f,.57f));
+        Disc(center,radius*.9f,new Color(.11f,.13f,.26f,.65f));
+        Disc(center,radius*.86f,new Color(1,.98f,.88f,.90f));
+        Disc(center,radius*.81f,new Color(.06f,.14f,.26f,.72f));
+        Disc(center,radius*.55f,new Color(.1f,.16f,.32f,.36f));
         for(int i=0;i<4;i++)
         {
             var offset=(i%2==0?Vector2.right:Vector2.up)*(i<2?1:-1);
             Disc(center+offset*radius*.66f,radius*.066f,Milk);
         }
         Vector2 knob=center+drag*radius*.49f;
-        Disc(knob,radius*.35f,BerryInk);
-        Disc(knob,radius*.30f,MintPaper);
-        Disc(knob+new Vector2(-.09f,.12f)*radius,radius*.075f,Color.white);
+        Disc(knob-Vector2.up*radius*.048f,radius*.38f,new Color(.06f,.06f,.16f,.52f));
+        Sticker(Square(new Vector2(knob.x,Screen.height-knob.y),radius*.88f),68);
     }
 
     void OnGUI()
@@ -968,9 +980,12 @@ public sealed partial class EggRaid : MonoBehaviour
             }
             return;
         }
+        // Only the book uses IMGUI controls and needs layout, keyboard and pointer events.
+        if(!friendsOpen && Event.current.type!=EventType.Repaint) return;
         Rect safe=Screen.safeArea;
         float h=ShopRect.height;
-        var style=new GUIStyle(GUI.skin.label) { padding=new RectOffset(), fontStyle=FontStyle.Bold, fontSize=Mathf.RoundToInt(h*.47f), alignment=TextAnchor.MiddleCenter };
+        var style=hudLabel??=new GUIStyle(GUI.skin.label) { padding=new RectOffset(),font=titleFont,alignment=TextAnchor.MiddleCenter,wordWrap=false };
+        style.fontSize=Mathf.RoundToInt(h*.47f);
         if(friendsOpen) { DrawFriends(style); return; }
         if(routeMenu) { DrawRoutes(style); return; }
         if(settingsOpen) { DrawSettings(style); return; }
@@ -978,14 +993,14 @@ public sealed partial class EggRaid : MonoBehaviour
         // Keep labels readable close to the base and clear the HUD while raiding.
         if(!OnTrail && view && (runner.position-home).sqrMagnitude < 100)
         {
-            var rateStyle=new GUIStyle(style) {fontSize=Mathf.RoundToInt(h*.32f)};
+            var rateStyle=petLabel??=new GUIStyle(style);
+            rateStyle.fontSize=Mathf.RoundToInt(h*.32f);
             for(int i=0;i<DisplayCapacity;i++)
             {
                 if(!pets[i]) continue;
                 Vector3 point=view.WorldToScreenPoint(pets[i].position+Vector3.up*1.3f);
                 if(point.z<=0 || !safe.Contains((Vector2)point)) continue;
                 int tier=displayTiers[i];
-                GUI.backgroundColor=new Color(.10f,.16f,.20f,.92f);
                 var caption=new GUIContent(PetName(tier));
                 float width=rateStyle.CalcSize(caption).x+8;
                 HudText(new Rect(point.x-width*.5f,Screen.height-point.y-h*.27f,width,h*.54f),caption.text,rateStyle,Color.white);
